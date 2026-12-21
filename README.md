@@ -89,6 +89,7 @@ If Circle says its server is not running, open Termux and run step 6 again. Noth
 - **Scanned PDFs** have no text to search or select. Circling them still works, because ChatGPT gets the picture.
 - **The eraser removes whole strokes**, not parts of them. Notes can't be dragged after you place them.
 - **Very large PDFs** (hundreds of MB) load fully into memory and may be slow or fail.
+- **A harmful app on the tablet could pretend to be Circle** while Circle is not running, by using the same local address. It could then read what Chrome stores for Circle. Start Circle in Termux before opening it in Chrome, and only install apps you trust.
 - OpenAI calls this sign-in feature a preview, so it may change.
 
 ## If something goes wrong
@@ -97,7 +98,7 @@ If Circle says its server is not running, open Termux and run step 6 again. Noth
 | --- | --- |
 | Circle's server is not running | Open Termux, run `bash ~/circle/start.sh` |
 | This browser isn't linked to Circle yet | Run `bash ~/circle/start.sh` and open the link it shows in Chrome |
-| Port 8765 is busy | Circle is already running. Open the link shown in Termux |
+| Port 8765 is busy | Circle is probably already running in another Termux session (swipe from the left edge to see them). If not, restart the tablet before opening Circle |
 | The sign-in reply could not be verified | Turn on automatic date and time on the tablet |
 | This ChatGPT account can't share its plan | OpenAI doesn't allow it for this account, workspace or region |
 | You reached a usage limit | Tap **Manage usage**. Circle may have its own weekly limit there |
