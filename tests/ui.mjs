@@ -337,6 +337,21 @@ const groups = {
     const idle = () => page.waitForSelector("#send:not([hidden])");
     const answer = () => page.locator("#turns .answer").last();
 
+    // the key leaves the address bar; without it reading works but the server refuses
+    assert(!page.url().includes("key="));
+    const key = await page.evaluate(() => { const k = localStorage.browserKey; delete localStorage.browserKey; return k; });
+    await page.reload();
+    await t.ready();
+    await t.rendered(1);
+    await page.click("[data-open=settings]:visible");
+    await page.waitForSelector("#account >> text=isn't linked to Circle yet");
+    await page.click("#settings [data-close]");
+    await page.evaluate((k) => { location.hash = "key=" + k; }, key);
+    await page.waitForSelector("#files .file");
+    await page.click("#files .file");
+    await t.ready();
+    await t.rendered(1);
+
     // works without ChatGPT: the crop is kept and the message says what to do
     await circleIt();
     await page.waitForSelector("text=Connect ChatGPT in Settings");

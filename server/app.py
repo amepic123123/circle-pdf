@@ -4,7 +4,9 @@ import json
 import re
 import secrets
 import select
+import shutil
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -30,8 +32,24 @@ CSP = ("default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'se
        "connect-src 'self' blob: data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 
 
+def browser_key(config=CONFIG):
+    """A lasting secret that pairs the student's browser, so other apps on the tablet can't use the API."""
+    file = JsonFile(Path(config) / "browser.json")
+    data = file.load()
+    if not data.get("key"):
+        data = {"key": secrets.token_urlsafe(32)}
+        file.save(data)
+    return data["key"]
+
+
+def link(port=PORT, config=CONFIG):
+    # After "#", so browsers never send it in a request line or a Referer header.
+    return f"http://{HOST}:{port}/#key={browser_key(config)}"
+
+
 class State:
     def __init__(self, config=CONFIG):
+        self.key = browser_key(config)
         self.auth = chatgpt.Auth(JsonFile(Path(config) / "auth.json"))
         self.file = JsonFile(Path(config) / "settings.json")
         self.settings = {"model": "", "limit": 50, "day": "", "count": 0, **self.file.load()}
@@ -155,9 +173,9 @@ class Handler(SimpleHTTPRequestHandler):
                 self.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin":
             raise ApiError("forbidden", "Blocked: this request came from another website.", 403)
         if path == "/api/session":
-            # A custom header can't be sent by another site without a CORS preflight, which we never grant.
-            if self.headers.get("X-Circle") != "1":
-                raise ApiError("forbidden", "Blocked.", 403)
+            if not hmac.compare_digest(self.headers.get("X-Circle-Key", "").encode(), self.state.key.encode()):
+                raise ApiError("not_paired", "This browser isn't linked to Circle yet. In Termux, run bash ~/circle/start.sh "
+                               "and open the link it shows in this browser.", 403)
         elif not hmac.compare_digest(self.headers.get("X-Circle-Token", "").encode(), self.state.session.encode()):
             raise ApiError("bad_session", "Circle restarted. Reload the page.", 403)
 
@@ -345,8 +363,11 @@ def main():
     try:
         server = Server()
     except OSError:
-        sys.exit(f"Port {PORT} is busy. Circle may already be running: open http://{HOST}:{PORT}")
-    print(f"Circle is running. Open http://{HOST}:{PORT} in Chrome.\nTo stop it, press Ctrl+C here.")
+        sys.exit(f"Port {PORT} is busy. Circle may already be running. Open this private link in Chrome:\n{link()}")
+    print(f"Circle is running. If Chrome didn't open, open this private link in Chrome:\n\n{link()}\n\n"
+          "Don't share the link. To stop Circle, press Ctrl+C here.", flush=True)
+    if opener := shutil.which("termux-open-url"):
+        subprocess.Popen([opener, link()])
     try:
         server.serve_forever()
     except KeyboardInterrupt:

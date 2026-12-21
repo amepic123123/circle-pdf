@@ -295,7 +295,17 @@ class Protection(Base):
         self.assertEqual(self.raw("GET", "/api/status")[0].status, 403)
         self.assertEqual(self.raw("GET", "/api/session")[0].status, 403)
         self.assertEqual(self.raw("GET", "/", headers={"Host": "evil.example"})[0].status, 403)
-        self.assertEqual(self.raw("GET", "/api/session", headers={"X-Circle": "1"})[0].status, 200)
+        self.assertEqual(self.raw("GET", "/api/session", headers={"X-Circle-Key": self.server.state.key})[0].status, 200)
+
+    def test_other_apps_on_the_tablet_get_no_session(self):
+        for headers in ({}, {"X-Circle": "1"}, {"X-Circle-Key": ""}, {"X-Circle-Key": "guess"}):
+            resp, raw = self.raw("GET", "/api/session", headers=headers)
+            self.assertEqual((resp.status, json.loads(raw)["error"]["code"]), (403, "not_paired"))
+        key = self.server.state.key
+        for path in ("/", "/api.js", "/api/status", "/api/session"):
+            self.assertNotIn(key.encode(), self.raw("GET", path)[1])
+        self.assertEqual(stat.S_IMODE((self.config / "browser.json").stat().st_mode), 0o600)
+        self.assertEqual(app.browser_key(self.config), key)  # the same after a restart
 
     def test_localhost_moves_to_the_real_address(self):
         resp, _ = self.raw("GET", "/", headers={"Host": f"localhost:{self.port}"})

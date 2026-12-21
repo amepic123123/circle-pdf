@@ -39,7 +39,7 @@ bash ~/circle/setup.sh
 bash ~/circle/start.sh
 ```
 
-The app opens in your browser. If it opens in another browser, open Chrome yourself and go to `http://127.0.0.1:8765`. Always use Chrome: notes saved in one browser don't appear in another.
+The app opens in your browser. If it doesn't open, or opens in a browser other than Chrome, copy the private link shown in Termux and paste it into Chrome. You only need the full link once: after that, `http://127.0.0.1:8765` works in Chrome too. Don't share the link. Always use Chrome: notes saved in one browser don't appear in another.
 
 **7. Connect ChatGPT.** Tap the settings button (top right), then **Continue with ChatGPT**. Sign in, allow Circle to use your plan, and you come back to the app. Check the model in Settings.
 
@@ -89,7 +89,6 @@ If Circle says its server is not running, open Termux and run step 6 again. Noth
 - **Scanned PDFs** have no text to search or select. Circling them still works, because ChatGPT gets the picture.
 - **The eraser removes whole strokes**, not parts of them. Notes can't be dragged after you place them.
 - **Very large PDFs** (hundreds of MB) load fully into memory and may be slow or fail.
-- Another app on the same tablet could talk to Circle's server, because Android lets apps share 127.0.0.1. Websites are blocked.
 - OpenAI calls this sign-in feature a preview, so it may change.
 
 ## If something goes wrong
@@ -97,7 +96,8 @@ If Circle says its server is not running, open Termux and run step 6 again. Noth
 | Message | What to do |
 | --- | --- |
 | Circle's server is not running | Open Termux, run `bash ~/circle/start.sh` |
-| Port 8765 is busy | Circle is already running. Open `http://127.0.0.1:8765` |
+| This browser isn't linked to Circle yet | Run `bash ~/circle/start.sh` and open the link it shows in Chrome |
+| Port 8765 is busy | Circle is already running. Open the link shown in Termux |
 | The sign-in reply could not be verified | Turn on automatic date and time on the tablet |
 | This ChatGPT account can't share its plan | OpenAI doesn't allow it for this account, workspace or region |
 | You reached a usage limit | Tap **Manage usage**. Circle may have its own weekly limit there |

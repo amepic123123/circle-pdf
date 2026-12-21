@@ -16,7 +16,7 @@ fake.patch()
 with tempfile.TemporaryDirectory() as config:
     server = app.Server(0, config + "/circle")
     threading.Thread(target=server.serve_forever, args=(0.02,), daemon=True).start()
-    print(json.dumps({"url": f"http://127.0.0.1:{server.server_port}"}), flush=True)
+    print(json.dumps({"url": app.link(server.server_port, config + "/circle")}), flush=True)
     for line in sys.stdin:
         for key, value in json.loads(line).items():
             if key == "expire":

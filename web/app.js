@@ -152,6 +152,10 @@ addEventListener("visibilitychange", () => { if (document.hidden) saveView.now()
 // ---------------------------------------------------------------- navigation. The Android back button closes the file.
 
 async function route() {
+  if (location.hash.startsWith("#key=")) {
+    api.pair();
+    refreshStatus().catch(() => {});
+  }
   const hash = location.hash.slice(1);
   if (hash.startsWith("connected") || hash.startsWith("sign-in-error=")) {
     history.replaceState(null, "", sessionStorage.back || "#");

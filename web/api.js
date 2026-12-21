@@ -1,16 +1,27 @@
 // Talks to Circle's own server on this device. Tokens never come through here.
 let session = "";
 
+/** The link from Termux carries a key that lets this browser, and no other app, use the server. */
+export function pair() {
+  if (!location.hash.startsWith("#key=")) return;
+  localStorage.browserKey = location.hash.slice(5);
+  session = "";
+  history.replaceState(null, "", "#");
+}
+pair();
+
 async function send(path, options, retry = true) {
   let response;
   try {
     if (!session) {
-      const opened = await fetch("/api/session", { headers: { "X-Circle": "1" } });
-      session = (await opened.json()).token;
+      const opened = await fetch("/api/session", { headers: { "X-Circle-Key": localStorage.browserKey || "" } });
+      const reply = await opened.json();
+      if (!opened.ok) throw reply.error;
+      session = reply.token;
     }
     response = await fetch(path, { ...options, headers: { "X-Circle-Token": session } });
   } catch (error) {
-    if (error.name === "AbortError") throw error;
+    if (error.name === "AbortError" || error.code === "not_paired") throw error;
     throw { code: "server_off", message: "Circle's server is not running. Open Termux and run: bash ~/circle/start.sh" };
   }
   if (response.ok) return response;
