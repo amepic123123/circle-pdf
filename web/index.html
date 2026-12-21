@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<meta name="theme-color" content="#e6ebf2">
+<title>Circle</title>
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="vendor/pdfjs/pdf_viewer.css">
+<link rel="stylesheet" href="style.css">
+<script src="theme.js"></script>
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<svg hidden xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-circle" viewBox="0 0 24 24"><path d="M17.8 5.2C12.6 1.9 4.6 4.6 3.4 11.2c-1.1 6 4.3 9.6 9.6 9.2 5.3-.4 8.6-4.7 7.7-9.7C19.9 6 15.2 3.2 9.3 4.5"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-side" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM10 5v14"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+  <symbol id="i-fit" viewBox="0 0 24 24"><path d="M3 5v14M21 5v14M6.5 12h11M9 9l-3 3 3 3M15 9l3 3-3 3"/></symbol>
+  <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.5-5.4M17 2.5v4.5h-4.5"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5.5 5.5"/></symbol>
+  <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M7 4h10v16l-5-4-5 4z"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/></symbol>
+  <symbol id="i-export" viewBox="0 0 24 24"><path d="M12 4v11M8 11l4 4 4-4M5 19.5h14"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h8M18 7h2M4 17h2M12 17h8"/><circle cx="15" cy="7" r="2.5"/><circle cx="9" cy="17" r="2.5"/></symbol>
+  <symbol id="i-highlighter" viewBox="0 0 24 24"><path d="M9 14l8.5-9.5 3 3L11 16.5zM9 14l-2.5 4 4.5-1.5M4 21h12"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M5 19l1-4L16.5 4.5l3 3L9 18z"/></symbol>
+  <symbol id="i-eraser" viewBox="0 0 24 24"><path d="M9 19l-4.5-4.5L14 5l5.5 5.5L11 19zM9 10l5.5 5.5M9 19h11"/></symbol>
+  <symbol id="i-note" viewBox="0 0 24 24"><path d="M5 4.5h14V14l-5.5 5.5H5zM19 14h-5.5v5.5M8.5 9h7M8.5 12.5h3"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M8 5L4 9l4 4M4 9h10a5 5 0 0 1 0 10h-4"/></symbol>
+  <symbol id="i-redo" viewBox="0 0 24 24"><path d="M16 5l4 4-4 4M20 9H10a5 5 0 0 0 0 10h4"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></symbol>
+</svg>
+
+<main id="library">
+  <header>
+    <h1><span>Circle</span><svg viewBox="0 0 300 120" aria-hidden="true"><path d="M236 22C160-4 40 8 18 52c-22 46 70 60 146 56 78-4 126-30 118-62C274 16 190 4 96 16"/></svg></h1>
+    <button class="tool" data-open="settings" aria-label="Settings" title="Settings"></button>
+  </header>
+  <p class="lead">Open a PDF, circle the part you don't get, and have it explained in Arabic or English.</p>
+  <label class="button primary big" id="openLabel">Open a PDF<input type="file" id="fileInput" accept="application/pdf,.pdf"></label>
+  <section id="recent" hidden>
+    <h2>Recent files</h2>
+    <ul id="files"></ul>
+  </section>
+</main>
+
+<div id="reader" hidden>
+  <header id="bar">
+    <button class="tool" id="back" data-icon="back" aria-label="Back to files" title="Back to files"></button>
+    <button class="tool" id="toggleSide" data-icon="side" aria-label="Pages and contents" title="Pages and contents" aria-expanded="false"></button>
+    <h1 id="docName" dir="auto"></h1>
+    <form id="pageForm"><input id="pageInput" inputmode="numeric" autocomplete="off" aria-label="Page number"><span id="pageCount"></span></form>
+    <button class="tool" id="zoomOut" data-icon="minus" aria-label="Zoom out" title="Zoom out"></button>
+    <button class="tool" id="fit" data-icon="fit" aria-label="Fit width" title="Fit width"></button>
+    <button class="tool" id="zoomIn" data-icon="plus" aria-label="Zoom in" title="Zoom in"></button>
+    <button class="tool" id="rotate" data-icon="rotate" aria-label="Rotate pages" title="Rotate pages"></button>
+    <button class="tool" id="search" data-icon="search" aria-label="Search" title="Search" aria-expanded="false"></button>
+    <button class="tool" id="bookmark" data-icon="bookmark" aria-label="Bookmark this page" title="Bookmark this page" aria-pressed="false"></button>
+    <button class="tool" id="dark" data-icon="moon" aria-label="Dark mode" title="Dark mode"></button>
+    <button class="tool" id="export" data-icon="export" aria-label="Export a copy with notes" title="Export a copy with notes"></button>
+    <button class="tool" data-open="settings" aria-label="Settings" title="Settings"></button>
+  </header>
+  <form id="findBar" hidden>
+    <input id="findInput" type="search" dir="auto" placeholder="Search this PDF" aria-label="Search this PDF" autocomplete="off">
+    <output id="findCount"></output>
+    <button class="tool" type="button" id="findPrev" data-icon="up" aria-label="Previous match"></button>
+    <button class="tool" type="submit" id="findNext" data-icon="down" aria-label="Next match"></button>
+    <button class="tool" type="button" id="findClose" data-icon="close" aria-label="Close search"></button>
+  </form>
+  <div id="desk">
+    <nav id="rail" aria-label="Tools">
+      <button class="tool circle" data-tool="circle" data-icon="circle" aria-pressed="false" title="Circle to explain">Circle</button>
+      <span id="counter" title="Circles used today"></span>
+      <button class="tool" data-tool="highlighter" data-icon="highlighter" aria-pressed="false" aria-label="Highlighter" title="Highlighter"></button>
+      <button class="tool" data-tool="pen" data-icon="pen" aria-pressed="false" aria-label="Pen" title="Pen"></button>
+      <button class="tool" data-tool="eraser" data-icon="eraser" aria-pressed="false" aria-label="Eraser" title="Eraser"></button>
+      <button class="tool" data-tool="note" data-icon="note" aria-pressed="false" aria-label="Text note" title="Text note"></button>
+      <button class="tool" id="undo" data-icon="undo" aria-label="Undo" title="Undo" disabled></button>
+      <button class="tool" id="redo" data-icon="redo" aria-label="Redo" title="Redo" disabled></button>
+      <div id="colors" role="group" aria-label="Color"></div>
+    </nav>
+    <aside id="side" hidden aria-label="Pages and contents">
+      <div class="tabs" role="tablist">
+        <button role="tab" data-tab="thumbs" aria-selected="true">Pages</button>
+        <button role="tab" data-tab="outline" aria-selected="false">Contents</button>
+        <button role="tab" data-tab="bookmarks" aria-selected="false">Bookmarks</button>
+        <button role="tab" data-tab="circles" aria-selected="false">Circles</button>
+      </div>
+      <div id="thumbs" role="tabpanel"></div>
+      <div id="outline" role="tabpanel" hidden></div>
+      <div id="bookmarks" role="tabpanel" hidden></div>
+      <div id="circles" role="tabpanel" hidden></div>
+    </aside>
+    <div id="stage">
+      <div id="viewerContainer" tabindex="0"><div id="viewer" class="pdfViewer"></div></div>
+      <button class="button primary" id="highlightSelection" hidden></button>
+      <p id="loading" hidden>Opening…</p>
+    </div>
+    <aside id="panel" hidden aria-label="Explanation">
+      <header><h2 id="panelTitle"></h2><button class="tool" id="closePanel" data-icon="close" aria-label="Close explanation"></button></header>
+      <div id="panelBody">
+        <img id="cropPreview" alt="The part of the page you circled" title="Tap to enlarge">
+        <div id="turns" aria-live="polite"></div>
+      </div>
+      <footer>
+        <div id="actions"></div>
+        <div id="composer">
+          <textarea id="followUp" rows="1" maxlength="4000" placeholder="Ask a follow-up" aria-label="Ask a follow-up"></textarea>
+          <button class="button primary" id="send">Send</button>
+          <button class="button" id="stop" hidden>Stop</button>
+        </div>
+        <p class="plan">Using ChatGPT plan <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">Manage usage</a></p>
+      </footer>
+    </aside>
+  </div>
+</div>
+
+<dialog id="settings" aria-labelledby="settingsTitle">
+  <header><h2 id="settingsTitle">Settings</h2><button class="tool" data-close data-icon="close" aria-label="Close settings"></button></header>
+  <section>
+    <h3>Connect ChatGPT</h3>
+    <div id="account"></div>
+    <label id="modelRow" hidden>Model <select id="model"></select></label>
+    <p id="modelHint" class="quiet"></p>
+  </section>
+  <section>
+    <h3>Explanations</h3>
+    <label>Answer in <select id="lang"><option value="ar">Arabic</option><option value="en">English</option></select></label>
+    <label>Circles per day <input id="limit" type="number" min="1" max="1000" inputmode="numeric"></label>
+    <p id="usedToday" class="quiet"></p>
+  </section>
+</dialog>
+
+<dialog id="welcome" aria-labelledby="welcomeTitle">
+  <h2 id="welcomeTitle">You're using your ChatGPT plan</h2>
+  <p>Explanations in Circle use the ChatGPT plan you just connected. You can see and limit that usage in <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">ChatGPT settings</a>.</p>
+  <button class="button primary" data-close>Got it</button>
+</dialog>
+
+<dialog id="noteDialog" aria-labelledby="noteTitle">
+  <h2 id="noteTitle">Note</h2>
+  <textarea id="noteText" rows="5" dir="auto" maxlength="2000" aria-labelledby="noteTitle"></textarea>
+  <div class="buttons">
+    <button class="button danger" id="noteDelete" data-close="delete">Delete</button>
+    <button class="button" data-close>Cancel</button>
+    <button class="button primary" data-close="save">Save</button>
+  </div>
+</dialog>
+
+<dialog id="passwordDialog" aria-labelledby="passwordTitle">
+  <h2 id="passwordTitle">This PDF needs a password</h2>
+  <p id="passwordHint" class="quiet"></p>
+  <input id="password" type="password" autocomplete="off" aria-labelledby="passwordTitle">
+  <div class="buttons">
+    <button class="button" data-close>Cancel</button>
+    <button class="button primary" data-close="open">Open</button>
+  </div>
+</dialog>
+
+<div id="toast" role="status"></div>
+</body>
+</html>

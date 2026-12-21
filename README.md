@@ -1,0 +1,111 @@
+# Circle
+
+A PDF reader for university students. Circle anything on a page and get it explained in Jordanian Arabic or English, using your own ChatGPT plan. It runs on your tablet: a small Python server in Termux, and the app in Chrome.
+
+Your PDFs, notes and answers stay in Chrome on the tablet. When you circle something, only the cropped picture, that page's text, the page number and that circle's conversation go to OpenAI.
+
+## Install on the tablet
+
+You need about 15 minutes and Wi-Fi. Type or paste each command into Termux and press Enter.
+
+**1. Install Termux.** In Chrome, open <https://f-droid.org/packages/com.termux/>, scroll to the newest version and tap **Download APK**. Open the file and allow the installation. (The official GitHub page also works: <https://github.com/termux/termux-app/releases>, the file ending in `arm64-v8a.apk`.) Don't use the Play Store version.
+
+**2. Download Circle.** In Chrome, open <https://github.com/amepic123123/circle-pdf/releases/latest> and tap **circle.zip**. Leave it in Downloads.
+
+**3. Let Termux read your Downloads.** Open Termux, run this, and tap **Allow**:
+
+```
+termux-setup-storage
+```
+
+**4. Unzip Circle:**
+
+```
+pkg install -y unzip
+unzip -o ~/storage/downloads/circle.zip -d ~
+```
+
+If it asks a question during installation, press Enter to accept the default answer.
+
+**5. Set it up** (once, downloads about 15 MB plus Python):
+
+```
+bash ~/circle/setup.sh
+```
+
+**6. Start it:**
+
+```
+bash ~/circle/start.sh
+```
+
+The app opens in your browser. If it opens in another browser, open Chrome yourself and go to `http://127.0.0.1:8765`. Always use Chrome: notes saved in one browser don't appear in another.
+
+**7. Connect ChatGPT.** Tap the settings button (top right), then **Continue with ChatGPT**. Sign in, allow Circle to use your plan, and you come back to the app. Check the model in Settings.
+
+Next time, open Termux and run only step 6. To stop Circle, press **Ctrl** then **C** in Termux.
+
+**To update:** download the new `circle.zip`, then repeat steps 4 to 6. Your notes stay.
+
+## Stop Android from closing Termux
+
+Menu names can differ a little between MagicOS versions.
+
+1. **Settings > Battery > App launch** (or search Settings for "App launch"). Find **Termux**, turn off automatic management, and turn on all three switches: auto-launch, secondary launch, run in background.
+2. **Settings > Apps > Termux > Battery**: choose **Unrestricted** or **Don't optimise** if you see it.
+3. Open recent apps and lock the Termux card (pull it down or tap the lock).
+4. Allow Termux notifications. While Circle runs, the notification should say **wake lock held**. `start.sh` turns this on for you.
+5. Still being closed? On Android 14 or newer, open Developer options and turn on **Disable child process restrictions**.
+
+If Circle says its server is not running, open Termux and run step 6 again. Nothing you saved is lost.
+
+## Using it
+
+- **Circle** (top of the left strip): turn it on and draw a loop. Turn it off to read normally.
+- Two fingers always scroll and zoom, even while a tool is on.
+- Tap a numbered marker to reopen an answer. This never contacts ChatGPT.
+- With no tool on, select text and tap **Highlight**.
+- Tap a note to edit or delete it.
+- The download button saves a PDF copy with your highlights, pen strokes and notes.
+
+## 10-point test
+
+1. Open a PDF. Scroll, pinch to zoom, tap the fit-width button.
+2. Jump to a page by number. Open the side bar and try Pages and Contents.
+3. Search for a word, in English and in Arabic if the PDF has Arabic text.
+4. Turn on Circle and loop a diagram with the stylus while your palm rests on the screen. No stray lines should appear.
+5. Without ChatGPT connected, check that the cropped picture shows exactly what you circled. Zoom in, rotate the page, and try again.
+6. Connect ChatGPT in Settings, pick a model, and tap **Retry** on that circle. The answer should appear bit by bit.
+7. Try **Stop**, **Simpler**, **English**, **Quiz me**, and a follow-up question.
+8. Close the file, switch on airplane mode, reopen it and tap a marker. The saved answer should appear.
+9. Draw, highlight, erase, undo, and add an Arabic note. Export, then open the copy in another PDF app.
+10. Leave the tablet locked for 10 minutes, then circle something new. If it fails, go through the Termux settings above.
+
+## Known problems
+
+- **Locked PDFs can't be exported.** Reading, notes and explanations work, but the export library can't write encrypted files. This includes files that open without a password but were locked by their author.
+- **Clearing Chrome's site data deletes your notes and answers.** Export anything important. There is no other backup.
+- **Exported notes are pictures**, so Arabic always displays correctly. Their text can't be selected or searched in the copy.
+- **Scanned PDFs** have no text to search or select. Circling them still works, because ChatGPT gets the picture.
+- **The eraser removes whole strokes**, not parts of them. Notes can't be dragged after you place them.
+- **Very large PDFs** (hundreds of MB) load fully into memory and may be slow or fail.
+- Another app on the same tablet could talk to Circle's server, because Android lets apps share 127.0.0.1. Websites are blocked.
+- OpenAI calls this sign-in feature a preview, so it may change.
+
+## If something goes wrong
+
+| Message | What to do |
+| --- | --- |
+| Circle's server is not running | Open Termux, run `bash ~/circle/start.sh` |
+| Port 8765 is busy | Circle is already running. Open `http://127.0.0.1:8765` |
+| The sign-in reply could not be verified | Turn on automatic date and time on the tablet |
+| This ChatGPT account can't share its plan | OpenAI doesn't allow it for this account, workspace or region |
+| You reached a usage limit | Tap **Manage usage**. Circle may have its own weekly limit there |
+| cannot find or open circle.zip | The download may be named `circle (1).zip`. Rename it in Files |
+
+## For developers
+
+- `server/` is the Python server: `app.py` (routes and protection), `chatgpt.py` (sign-in, refresh, streaming), `store.py` (private files).
+- `web/` is plain HTML, CSS and JavaScript modules. `setup.sh` downloads PDF.js 6.5.438 and pdf-lib 1.17.1 into `web/vendor` and checks their hashes.
+- Sign-in data is in `~/.config/circle/auth.json`, readable only by you. Never share that file.
+- Server tests: `python3 -m unittest discover tests`. Browser tests: `node tests/ui.mjs` (see the top of that file). Both use a fake OpenAI server.
