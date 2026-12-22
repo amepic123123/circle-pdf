@@ -28,7 +28,7 @@ MAX_BODY = 8 * 1024 * 1024
 MAX_PAGE_TEXT = 12_000
 IMAGE = re.compile(r"data:image/(jpeg|png);base64,[A-Za-z0-9+/]+=*")
 CSP = ("default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; "
-       "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; "
+       "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; manifest-src 'self'; font-src 'self' data: blob:; "
        "connect-src 'self' blob: data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 
 
@@ -47,7 +47,7 @@ def link(port=PORT, config=CONFIG):
     return f"http://{HOST}:{port}/#key={browser_key(config)}"
 
 
-VERSION = "1.0.6"
+VERSION = "1.1.0"
 BUSY = 75  # exit code that start.sh checks
 
 
@@ -112,7 +112,7 @@ class Handler(SimpleHTTPRequestHandler):
     server_version = f"Circle/{VERSION}"
     timeout = 60
     extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".js": "text/javascript", ".mjs": "text/javascript",
-                      ".wasm": "application/wasm", ".css": "text/css", ".svg": "image/svg+xml", ".html": "text/html; charset=utf-8"}
+                      ".wasm": "application/wasm", ".css": "text/css", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json", ".html": "text/html; charset=utf-8"}
 
     def __init__(self, *args, state, **kwargs):
         self.state = state

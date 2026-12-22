@@ -116,11 +116,16 @@ export function zoomBy(factor, x = container.clientWidth / 2, y = container.clie
 export const fitWidth = () => { viewer.currentScaleValue = "page-width"; };
 
 let lastWidth = 0;
-new ResizeObserver(() => {
-  if (!viewer.pdfDocument || container.clientWidth === lastWidth) return;
-  lastWidth = container.clientWidth;
-  if (viewer.currentScaleValue === "page-width") fitWidth();
-}).observe(container);
+/** Fits the page again when its area changes, unless the student zoomed in past the edges. */
+export function refit() {
+  const width = container.clientWidth;
+  if (!viewer.pdfDocument || width === lastWidth || container.classList.contains("resizing")) return;
+  const page = viewer.getPageView(viewer.currentPageNumber - 1)?.div.offsetWidth;
+  const wasWhole = page <= lastWidth;
+  lastWidth = width;
+  if (viewer.currentScaleValue === "page-width" || (wasWhole && page > width)) fitWidth();
+}
+new ResizeObserver(refit).observe(container);
 
 /** Two fingers scroll and zoom in every mode. `blocked()` is true while a stylus is drawing. */
 export function enablePinch(blocked) {

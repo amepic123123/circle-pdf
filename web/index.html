@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#e6ebf2">
 <title>Circle</title>
 <link rel="icon" href="icon.svg">
+<link rel="manifest" href="app.webmanifest">
 <link rel="stylesheet" href="vendor/pdfjs/pdf_viewer.css">
 <link rel="stylesheet" href="style.css">
 <script src="theme.js"></script>
@@ -32,6 +33,8 @@
   <symbol id="i-undo" viewBox="0 0 24 24"><path d="M8 5L4 9l4 4M4 9h10a5 5 0 0 1 0 10h-4"/></symbol>
   <symbol id="i-redo" viewBox="0 0 24 24"><path d="M16 5l4 4-4 4M20 9H10a5 5 0 0 0 0 10h4"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><path d="M12 5.5v.01M12 12v.01M12 18.5v.01" stroke-width="3.2"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19.5V5M6 11l6-6 6 6"/></symbol>
   <symbol id="i-up" viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></symbol>
   <symbol id="i-down" viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></symbol>
 </svg>
@@ -55,16 +58,19 @@
     <button class="tool" id="toggleSide" data-icon="side" aria-label="Pages and contents" title="Pages and contents" aria-expanded="false"></button>
     <h1 id="docName" dir="auto"></h1>
     <form id="pageForm"><input id="pageInput" inputmode="numeric" autocomplete="off" aria-label="Page number"><span id="pageCount"></span></form>
-    <button class="tool" id="zoomOut" data-icon="minus" aria-label="Zoom out" title="Zoom out"></button>
     <button class="tool" id="fit" data-icon="fit" aria-label="Fit width" title="Fit width"></button>
-    <button class="tool" id="zoomIn" data-icon="plus" aria-label="Zoom in" title="Zoom in"></button>
-    <button class="tool" id="rotate" data-icon="rotate" aria-label="Rotate pages" title="Rotate pages"></button>
     <button class="tool" id="search" data-icon="search" aria-label="Search" title="Search" aria-expanded="false"></button>
     <button class="tool" id="bookmark" data-icon="bookmark" aria-label="Bookmark this page" title="Bookmark this page" aria-pressed="false"></button>
-    <button class="tool" id="dark" data-icon="moon" aria-label="Dark mode" title="Dark mode"></button>
-    <button class="tool" id="export" data-icon="export" aria-label="Export a copy with notes" title="Export a copy with notes"></button>
     <button class="tool" data-open="settings" aria-label="Settings" title="Settings"></button>
+    <button class="tool" id="moreButton" popovertarget="more" data-icon="more" aria-label="More" title="More"></button>
   </header>
+  <div id="more" class="menu" popover>
+    <button id="zoomIn" data-icon="plus">Zoom in</button>
+    <button id="zoomOut" data-icon="minus">Zoom out</button>
+    <button id="rotate" data-icon="rotate">Rotate pages</button>
+    <button id="dark" data-icon="moon" popovertarget="more" popovertargetaction="hide">Dark or light</button>
+    <button id="export" data-icon="export" popovertarget="more" popovertargetaction="hide">Export a copy with notes</button>
+  </div>
   <form id="findBar" hidden>
     <input id="findInput" type="search" dir="auto" placeholder="Search this PDF" aria-label="Search this PDF" autocomplete="off">
     <output id="findCount"></output>
@@ -102,16 +108,27 @@
       <p id="loading" hidden>Opening…</p>
     </div>
     <aside id="panel" hidden aria-label="Explanation">
-      <header><h2 id="panelTitle"></h2><button class="tool" id="closePanel" data-icon="close" aria-label="Close explanation"></button></header>
+      <div id="divider" role="separator" tabindex="0" aria-label="Drag to resize the explanation"></div>
+      <header>
+        <button id="cropToggle" aria-label="Show what you circled" title="Show what you circled" aria-expanded="false"><img id="cropThumb" alt=""></button>
+        <h2 id="panelTitle"></h2>
+        <button class="tool" id="panelMoreButton" popovertarget="panelMore" data-icon="more" aria-label="More" title="More"></button>
+        <button class="tool" id="closePanel" data-icon="close" aria-label="Close explanation" title="Close explanation"></button>
+      </header>
+      <div id="panelMore" class="menu" popover>
+        <button id="textBigger" data-icon="plus">Bigger text</button>
+        <button id="textSmaller" data-icon="minus">Smaller text</button>
+        <button id="deleteCircle" class="danger" data-icon="close" popovertarget="panelMore" popovertargetaction="hide">Delete this circle</button>
+      </div>
       <div id="panelBody">
-        <img id="cropPreview" alt="The part of the page you circled" title="Tap to enlarge">
+        <img id="cropPreview" alt="The part of the page you circled" hidden>
         <div id="turns" aria-live="polite"></div>
+        <div id="actions"></div>
       </div>
       <footer>
-        <div id="actions"></div>
         <div id="composer">
           <textarea id="followUp" rows="1" maxlength="4000" placeholder="Ask a follow-up" aria-label="Ask a follow-up"></textarea>
-          <button class="button primary" id="send">Send</button>
+          <button class="button primary" id="send" data-icon="send" aria-label="Send" title="Send"></button>
           <button class="button" id="stop" hidden>Stop</button>
         </div>
         <p class="plan">Using ChatGPT plan <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">Manage usage</a></p>
@@ -127,6 +144,10 @@
     <div id="account"></div>
     <label id="modelRow" hidden>Model <select id="model"></select></label>
     <p id="modelHint" class="quiet"></p>
+  </section>
+  <section>
+    <h3>Drawing</h3>
+    <label>Draw with <select id="draw"><option value="pen">Pen only, fingers scroll</option><option value="both">Pen or finger</option></select></label>
   </section>
   <section>
     <h3>Explanations</h3>

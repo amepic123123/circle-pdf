@@ -192,6 +192,19 @@ export function setTool(name) {
 let lastPen = -Infinity;
 enablePinch(() => stroke?.type === "pen");
 
+/** "pen": only the stylus uses the tools and fingers scroll. "both": fingers draw too. */
+export function setDraw(mode) {
+  if (mode) localStorage.draw = mode;
+  container.classList.toggle("fingers-scroll", localStorage.draw === "pen");
+}
+setDraw();
+
+// Chrome scrolls with a stylus just like with a finger. pointerdown comes before touchstart, so by now
+// we know whether this touch is the stylus drawing, and can stop only that one from scrolling.
+for (const type of ["touchstart", "touchmove"]) {
+  container.addEventListener(type, (e) => { if (stroke?.type === "pen" && e.cancelable) e.preventDefault(); }, { passive: false });
+}
+
 function cancelStroke() {
   if (!stroke) return;
   stroke.live?.remove();
@@ -205,7 +218,12 @@ container.addEventListener("pointerdown", (e) => {
   if (!tool || e.button > 0) return;
   const button = e.target.closest(".note, .marker");
   if (button && tool === "note") return;
+  if (e.pointerType === "pen" && !localStorage.draw) {
+    setDraw("pen");
+    toast("Pen found. Now only the pen draws, and your fingers scroll. You can change this in Settings.", 8000);
+  }
   if (e.pointerType === "touch") {
+    if (localStorage.draw === "pen") return; // the browser scrolls, or clicks a note or marker
     // A palm resting near the stylus must not draw.
     if (stroke?.type === "pen" || e.timeStamp - lastPen < 700) return;
     if (stroke) return cancelStroke(); // second finger: this is a scroll or zoom, not a drawing

@@ -4,7 +4,7 @@ import * as db from "./db.js";
 import { pageText, renderCrop } from "./crop.js";
 import { drawPage, pathOf, place } from "./ink.js";
 import { $, dirOf, el, renderAnswer, toast } from "./ui.js";
-import { container, viewer } from "./reader.js";
+import { container, refit, viewer } from "./reader.js";
 
 const ACTIONS = {
   simpler: ["Simpler", "Explain it again in simpler words, as if I am new to this topic."],
@@ -82,7 +82,7 @@ async function ask(c, question, previous) {
   const clock = setInterval(() => {
     if (open === c && $("#waiting")) $("#waiting").textContent = waitingText(controller);
   }, 1000);
-  if (open === c) render();
+  if (open === c) { render(); toLatest(); }
   try {
     await api.explain({
       image: await dataUrl(c.crop), page: c.page, pageText: c.pageText, lang: c.lang, turns: history,
@@ -100,7 +100,7 @@ async function ask(c, question, previous) {
   live.delete(c.id);
   save(c);
   hooks.onChange();
-  if (open === c) render();
+  if (open === c) following(render);
 }
 
 function retry(c) {
@@ -128,24 +128,35 @@ export function show(c) {
   open = c;
   URL.revokeObjectURL(cropUrl);
   cropUrl = URL.createObjectURL(c.crop);
-  $("#cropPreview").src = cropUrl;
+  $("#cropPreview").src = $("#cropThumb").src = cropUrl;
+  showCrop(false);
   $("#panelTitle").textContent = `Circle ${c.num}, page ${c.page}`;
   $("#followUp").value = "";
   $("#panel").hidden = false;
+  $("#side").hidden = true; // leaves room for the page and the answer
+  $("#toggleSide").setAttribute("aria-expanded", "false");
   render();
+  toLatest();
   if (before && before !== c) drawPage(before.page);
   drawPage(c.page);
-  requestAnimationFrame(() => reveal(c));
+  requestAnimationFrame(() => {
+    refit();
+    reveal(c);
+  });
 }
 
 /** The panel makes the page area smaller, so bring the circled part back into view. */
 function reveal(c) {
   const pageView = viewer.getPageView(c.page - 1);
   if (!pageView) return;
-  const ys = c.points.map(([x, y]) => pageView.viewport.convertToViewportPoint(x, y)[1] / pageView.viewport.height);
+  const { width, height } = pageView.viewport;
+  const seen = c.points.map(([x, y]) => pageView.viewport.convertToViewportPoint(x, y));
+  const xs = seen.map((p) => p[0] / width), ys = seen.map((p) => p[1] / height);
   const page = pageView.div.getBoundingClientRect(), box = container.getBoundingClientRect();
   const top = page.top + Math.min(...ys) * page.height, bottom = page.top + Math.max(...ys) * page.height;
+  const left = page.left + Math.min(...xs) * page.width, right = page.left + Math.max(...xs) * page.width;
   if (top < box.top || bottom > box.bottom) container.scrollBy({ top: (top + bottom) / 2 - (box.top + box.bottom) / 2 });
+  if (left < box.left || right > box.right) container.scrollBy({ left: (left + right) / 2 - (box.left + box.right) / 2 });
 }
 
 export function close() {
@@ -181,40 +192,97 @@ function render() {
   if (!c.turns.length) box.append(el("p", { class: "quiet" }, "No answer yet. Tap Retry to ask ChatGPT."));
   $("#stop").hidden = !busy;
   $("#send").hidden = busy;
-  for (const button of $("#actions").children) button.disabled = busy && button.id !== "deleteCircle";
-  scrollDown();
+  const answered = c.turns.some((t) => t.role === "assistant" && t.text);
+  $("#actions").hidden = busy;
+  for (const button of $("#actions").children) button.hidden = button.id !== "retry" && (!answered || button.dataset.lang === c.lang);
 }
 
-const scrollDown = () => { $("#panelBody").scrollTop = $("#panelBody").scrollHeight; };
+/** Puts the newest question at the top, so an answer is read from its beginning and doesn't run away. */
+function toLatest() {
+  const question = [...$("#turns").querySelectorAll(".question")].at(-1);
+  $("#panelBody").scrollTop = question ? question.offsetTop - 10 : 0;
+}
+
+/** Runs an update and stays with the newest answer, unless the student scrolled away from it. */
+function following(update) {
+  const body = $("#panelBody"), atEnd = body.scrollHeight - body.scrollTop - body.clientHeight < 60;
+  update();
+  if (atEnd) toLatest();
+}
 
 let streamFrame = 0;
 function scheduleStream() {
   streamFrame ||= requestAnimationFrame(() => {
     streamFrame = 0;
-    const answer = $("#turns").lastElementChild, body = $("#panelBody");
+    const answer = $("#turns").lastElementChild;
     if (!open || !live.has(open.id) || !answer) return;
-    const following = body.scrollHeight - body.scrollTop - body.clientHeight < 60; // don't fight a student scrolling up
-    renderAnswer(answer, open.turns.at(-1).text);
-    if (following) scrollDown();
+    following(() => renderAnswer(answer, open.turns.at(-1).text));
   });
 }
 
 for (const [label, text, lang] of Object.values(ACTIONS)) {
   $("#actions").append(el("button", {
-    class: "chip",
+    class: "chip", "data-lang": lang,
     onclick: () => {
       if (lang) open.lang = lang;
       ask(open, { label, text });
     },
   }, label));
 }
-$("#actions").append(
-  el("button", { class: "chip", onclick: () => retry(open) }, "Retry"),
-  el("button", { class: "chip danger", id: "deleteCircle", onclick: () => remove(open) }, "Delete"),
-);
+$("#actions").append(el("button", { class: "chip", id: "retry", onclick: () => retry(open) }, "Retry"));
+$("#deleteCircle").onclick = () => remove(open);
 $("#closePanel").onclick = close;
 $("#stop").onclick = () => live.get(open.id)?.abort();
-$("#cropPreview").onclick = (e) => e.currentTarget.classList.toggle("large");
+
+function showCrop(on) {
+  $("#cropPreview").hidden = !on;
+  $("#cropToggle").setAttribute("aria-expanded", String(on));
+  if (on) $("#panelBody").scrollTop = 0;
+}
+$("#cropToggle").onclick = () => showCrop($("#cropPreview").hidden);
+$("#cropPreview").onclick = () => showCrop(false);
+
+function setTextSize(change) {
+  const size = Math.min(1.8, Math.max(0.9, Number(localStorage.textSize || 1.15) + change));
+  localStorage.textSize = size.toFixed(2);
+  $("#panel").style.setProperty("--text", `${localStorage.textSize}rem`);
+}
+setTextSize(0);
+$("#textBigger").onclick = () => setTextSize(0.1);
+$("#textSmaller").onclick = () => setTextSize(-0.1);
+
+// Drag the edge between the page and the answer. Each orientation remembers its own size.
+const divider = $("#divider"), landscape = matchMedia("(orientation: landscape)");
+let grip = 0; // where on the handle it was grabbed
+
+function resize(share) {
+  const key = landscape.matches ? "wide" : "tall";
+  localStorage[key] = Math.min(0.75, Math.max(0.25, share)).toFixed(3);
+  $("#panel").style.setProperty(`--${key}`, localStorage[key]);
+}
+for (const key of ["wide", "tall"]) if (localStorage[key]) $("#panel").style.setProperty(`--${key}`, localStorage[key]);
+
+const edge = () => { const box = $("#panel").getBoundingClientRect(); return landscape.matches ? box.left : box.top; };
+divider.onpointerdown = (e) => {
+  grip = (landscape.matches ? e.clientX : e.clientY) - edge();
+  divider.setPointerCapture(e.pointerId);
+  container.classList.add("resizing"); // the page is drawn again once, at the end
+};
+divider.onpointermove = (e) => {
+  if (!divider.hasPointerCapture(e.pointerId)) return;
+  resize(landscape.matches ? 1 - (e.clientX - grip) / innerWidth : 1 - (e.clientY - grip) / innerHeight);
+};
+divider.onlostpointercapture = () => {
+  container.classList.remove("resizing");
+  refit();
+  if (open) reveal(open);
+};
+divider.onkeydown = (e) => {
+  const step = { ArrowLeft: 0.05, ArrowUp: 0.05, ArrowRight: -0.05, ArrowDown: -0.05 }[e.key];
+  if (!step) return;
+  e.preventDefault();
+  resize(1 - edge() / (landscape.matches ? innerWidth : innerHeight) + step);
+};
 
 function sendFollowUp() {
   const text = $("#followUp").value.trim();

@@ -303,6 +303,7 @@ async function refreshStatus() {
 async function openSettings() {
   if (!$("#settings").open) $("#settings").showModal();
   $("#lang").value = localStorage.lang || "ar";
+  $("#draw").value = localStorage.draw || "both";
   try {
     showAccount(await refreshStatus());
   } catch (error) {
@@ -390,6 +391,7 @@ async function chooseModel() {
   }
 }
 $("#model").onchange = chooseModel;
+$("#draw").onchange = (e) => ink.setDraw(e.target.value);
 $("#lang").onchange = (e) => { localStorage.lang = e.target.value; };
 $("#speed").onchange = async (e) => {
   try {

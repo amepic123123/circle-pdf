@@ -11,6 +11,7 @@ fi
 
 python3 -c "import cryptography" 2>/dev/null || { echo "Python's cryptography package is missing. In Termux run: pkg install python-cryptography"; exit 1; }
 python3 tools/fetch_vendor.py
+if command -v pkg >/dev/null; then bash autostart.sh; fi
 
 echo
 echo "Setup finished. Start Circle with:  bash $PWD/start.sh"

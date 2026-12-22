@@ -43,7 +43,9 @@ The app opens in your browser. If it doesn't open, or opens in a browser other t
 
 **7. Connect ChatGPT.** Tap the settings button (top right), then **Continue with ChatGPT**. Sign in, allow Circle to use your plan, and you come back to the app. Check the model in Settings.
 
-Next time, open Termux and run only step 6. To stop Circle, press **Ctrl** then **C** in Termux.
+**Next time, just open Termux.** Circle starts by itself and opens in your browser. To stop Circle, press **Ctrl** then **C** in Termux. If you don't want it to start by itself, run `bash ~/circle/autostart.sh off`.
+
+**Home screen icon (optional):** in Chrome, open Circle, tap the three dots, then **Add to Home screen**. It opens without the address bar, which leaves more room for the page. Termux still has to be running.
 
 **To update:** download the new `circle.zip`, then repeat steps 4 to 6. Your notes stay.
 
@@ -62,22 +64,26 @@ If Circle says its server is not running, open Termux and run step 6 again. Noth
 ## Using it
 
 - **Circle** (top of the left strip): turn it on and draw a loop. Turn it off to read normally.
+- **Pen only:** the first time you draw with a stylus, Circle switches to pen-only: the pen draws and your fingers scroll. Change it in Settings under **Drawing**.
+- **Page and answer side by side:** drag the grey handle between them to give either one more room. Circle remembers the size.
+- The small picture at the top of an answer shows what you circled. The three dots next to it have bigger text, smaller text and delete.
+- Zoom buttons, rotate, dark mode and export are under the three dots at the top right.
 - Answers too slow? In Settings, set **Thinking** to **Fast** (the default) or pick a lighter model. **Thorough** can help with hard diagrams.
 - Two fingers always scroll and zoom, even while a tool is on.
 - Tap a numbered marker to reopen an answer. This never contacts ChatGPT.
 - With no tool on, select text and tap **Highlight**.
 - Tap a note to edit or delete it.
-- The download button saves a PDF copy with your highlights, pen strokes and notes.
+- **Export a copy with notes** (three dots, top right) saves a PDF copy with your highlights, pen strokes and notes.
 
 ## 10-point test
 
 1. Open a PDF. Scroll, pinch to zoom, tap the fit-width button.
 2. Jump to a page by number. Open the side bar and try Pages and Contents.
 3. Search for a word, in English and in Arabic if the PDF has Arabic text.
-4. Turn on Circle and loop a diagram with the stylus while your palm rests on the screen. No stray lines should appear.
+4. Turn on Circle and loop a diagram with the stylus while your palm rests on the screen. No stray lines should appear, and one finger should scroll.
 5. Without ChatGPT connected, check that the cropped picture shows exactly what you circled. Zoom in, rotate the page, and try again.
 6. Connect ChatGPT in Settings, pick a model, and tap **Retry** on that circle. The answer should appear bit by bit.
-7. Try **Stop**, **Simpler**, **English**, **Quiz me**, and a follow-up question.
+7. Drag the handle between the page and the answer. Try **Stop**, **Simpler**, **English**, **Quiz me**, and a follow-up question.
 8. Close the file, switch on airplane mode, reopen it and tap a marker. The saved answer should appear.
 9. Draw, highlight, erase, undo, and add an Arabic note. Export, then open the copy in another PDF app.
 10. Leave the tablet locked for 10 minutes, then circle something new. If it fails, go through the Termux settings above.

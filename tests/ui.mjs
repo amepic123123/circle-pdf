@@ -61,6 +61,7 @@ async function setup({ width = 1280, height = 800, open = true } = {}) {
     page, url, fake, cdp, problems, context,
     shot: (name) => SHOTS && page.screenshot({ path: `${SHOTS}/${name}.png` }),
     close: async () => { await browser.close(); server.kill(); },
+    menu: async (item, opener = "#moreButton") => { await page.click(opener); await page.click(item); },
     ready: () => page.waitForSelector("#loading", { state: "hidden" }).then(() => page.waitForSelector(".page[data-page-number='1'] canvas, .page canvas")),
     goTo: async (n) => { await page.fill("#pageInput", String(n)); await page.press("#pageInput", "Enter"); await t.rendered(n); },
     rendered: (n) => page.waitForSelector(`.page[data-page-number="${n}"][data-loaded] .ink`),
@@ -241,7 +242,7 @@ const groups = {
     // bookmarks, dark mode, resume after reload and after going back
     await t.goTo(12);
     await page.click("#bookmark");
-    await page.click("#dark");
+    await t.menu("#dark");
     await page.waitForTimeout(900);
     await t.shot("dark");
     await page.reload();
@@ -295,7 +296,8 @@ const groups = {
       await check(`page ${n} at zoom ${zoom}`, n);
     }
     for (const turn of [90, 180, 270]) {
-      await page.click("#rotate");
+      await t.menu("#rotate");
+      await page.keyboard.press("Escape");
       await page.waitForTimeout(200);
       await bring(t, turn === 180 ? 5 : 2, 1.1);
       await check(`view rotated ${turn}`, turn === 180 ? 5 : 2);
@@ -324,6 +326,48 @@ const groups = {
     await pinch(t, [600, 500, 700, 500], [600, 300, 700, 300]);
     assert(await scrollTop(t) > top + 120, "two fingers scroll in circle mode");
     assert.equal(await page.evaluate(() => document.querySelectorAll(".strokes path").length), 0);
+
+    // the first pen stroke turns on pen-only: the pen draws, a finger scrolls, two fingers still zoom
+    const count = async (n) => until(async () => (await t.db("marks")).length === n, `${n} marks`);
+    await t.goTo(3);
+    await page.click("#fit");
+    await page.click("[data-tool=pen]");
+    await t.loop({ x: 500, y: 400, w: 90, h: 60 }, 5, "pen");
+    await count(1);
+    await page.waitForSelector("text=only the pen draws");
+    await page.waitForTimeout(800);
+    const from = await scrollTop(t);
+    await swipe(t, 600, 600, 600, 300);
+    await page.waitForTimeout(400);
+    assert(await scrollTop(t) > from + 150, "a finger scrolls while the pen tool is on");
+    const fit = await scale(t);
+    await pinch(t, [600, 300, 700, 300], [500, 300, 800, 300]);
+    assert(await scale(t) > fit * 1.8, "pinch in pen-only mode");
+    await count(1);
+    // Chromium can't imitate a stylus touch, so check that the page would stop it, and only it, from scrolling.
+    const stopped = await page.evaluate(() => {
+      const target = document.querySelector("#viewerContainer .page canvas"), box = document.querySelector("#viewerContainer").getBoundingClientRect();
+      const at = { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2, bubbles: true, cancelable: true };
+      const on = document.elementFromPoint(at.clientX, at.clientY) || target;
+      document.querySelector("#viewerContainer").setPointerCapture = () => {};
+      return ["pen", "touch"].map((pointerType) => {
+        on.dispatchEvent(new PointerEvent("pointerdown", { ...at, pointerType, pointerId: 77 }));
+        const touch = new TouchEvent("touchstart", { bubbles: true, cancelable: true, touches: [new Touch({ identifier: 1, target: on, clientX: at.clientX, clientY: at.clientY })] });
+        on.dispatchEvent(touch);
+        on.dispatchEvent(new PointerEvent("pointercancel", { ...at, pointerType, pointerId: 77 }));
+        return touch.defaultPrevented;
+      });
+    });
+    assert.deepEqual(stopped, [true, false]);
+
+    // and it can be switched back
+    await page.click("[data-open=settings]:visible");
+    assert.equal(await page.inputValue("#draw"), "pen");
+    await page.selectOption("#draw", "both");
+    await page.click("#settings [data-close]");
+    await page.waitForTimeout(800);
+    await swipe(t, 500, 500, 700, 420);
+    await count(2);
     return t;
   },
 
@@ -336,6 +380,12 @@ const groups = {
     };
     const idle = () => page.waitForSelector("#send:not([hidden])");
     const answer = () => page.locator("#turns .answer").last();
+    const drag = async (x, y, toX, toY) => {
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(toX, toY, { steps: 6 });
+      await page.mouse.up();
+    };
 
     // the key leaves the address bar; without it reading works but the server refuses
     assert(!page.url().includes("key="));
@@ -362,10 +412,35 @@ const groups = {
     assert(await page.isVisible("#reader"), "back in the same file after sign-in");
     await t.rendered(1);
     await page.click(".marker");
-    await page.click("text=Retry");
+    await page.click("#retry");
     await page.waitForSelector("#turns >> text=الفكرة الرئيسية");
     await idle();
     await t.shot("answer-landscape");
+    const room = await page.evaluate(() => document.querySelector("#panelBody").clientHeight / innerHeight);
+    assert(room > 0.7, `the answer gets ${Math.round(room * 100)}% of the height`);
+
+    // dragging the edge resizes both sides, the whole page stays visible, and the size is remembered
+    const whole = () => page.evaluate(() => {
+      const p = document.querySelector(".page").getBoundingClientRect(), c = document.querySelector("#viewerContainer").getBoundingClientRect();
+      return p.left >= c.left - 1 && p.right <= c.right + 1;
+    });
+    const panelLeft = async () => (await page.locator("#panel").boundingBox()).x;
+    assert(await whole(), "page fits beside the answer");
+    await drag(await panelLeft() + 2, 430, 600, 430);
+    assert(Math.abs(await panelLeft() - 598) < 4, `panel edge at ${await panelLeft()}`);
+    assert(await whole(), "page fits again after resizing");
+    await page.waitForTimeout(400);
+    await t.shot("answer-wide");
+    await page.click("#cropToggle");
+    assert(await page.isVisible("#cropPreview"));
+    await page.click("#cropPreview");
+    await page.click("#panelMoreButton");
+    const letters = () => page.evaluate(() => parseFloat(getComputedStyle(document.querySelector("#turns")).fontSize));
+    const small = await letters();
+    await page.click("#textBigger");
+    assert(await letters() > small);
+    await t.shot("panel-menu");
+    await page.keyboard.press("Escape");
     assert.equal(await answer().getAttribute("dir"), "rtl");
     assert.equal(await page.locator("#turns strong").first().textContent(), "transistor");
     assert.equal(await page.locator("#turns ol li").count(), 2);
@@ -398,17 +473,26 @@ const groups = {
     await page.click(".marker");
     await page.waitForSelector("#turns >> text=الفكرة الرئيسية");
     assert.equal((await t.fake()).requests, 3);
+    assert(Math.abs(await panelLeft() - 598) < 4, "size kept after a reload");
 
     // a restarted server and an expired token recover quietly; a failed retry keeps the saved answer
     await t.fake({ expire: 1, new_session: 1 });
-    await page.click("text=Retry");
+    await page.click("#retry");
     await idle();
     assert.equal((await t.fake()).refreshes, 1);
     await t.fake({ api_error: [{ error: { code: "subscription_sharing_usage_limit_exceeded" } }, 429] });
-    await page.click("text=Retry");
+    await page.click("#retry");
     await page.waitForSelector(".problem >> text=Manage usage");
     assert.match(await answer().textContent(), /The gate controls the current/);
     await t.shot("plan-limit");
+
+    // a long answer starts at the top of the panel instead of running away
+    await t.fake({ api_error: null, answer: Array(60).fill("A line of the answer.\n") });
+    await page.fill("#followUp", "Long one");
+    await page.press("#followUp", "Enter");
+    await idle();
+    const gap = await page.evaluate(() => [...document.querySelectorAll(".question")].at(-1).getBoundingClientRect().top - document.querySelector("#panelBody").getBoundingClientRect().top);
+    assert(gap >= 0 && gap < 20, `newest question sits ${gap}px from the top`);
 
     // Stop keeps what arrived
     await t.fake({ api_error: null, piece_delay: 0.15, answer: Array(80).fill("word ") });
@@ -439,7 +523,10 @@ const groups = {
     assert.deepEqual(await page.locator(".marker").allTextContents(), ["1", "2"]);
     const sheet = await page.locator("#panel").boundingBox();
     assert(sheet.y > 500 && sheet.width === 800, "bottom sheet");
-    await page.click("#deleteCircle");
+    await swipe(t, 400, sheet.y + 2, 400, 400);
+    assert(Math.abs((await page.locator("#panel").boundingBox()).y - 398) < 4, "the sheet follows the finger");
+    await t.shot("answer-portrait-tall");
+    await t.menu("#deleteCircle", "#panelMoreButton");
     await page.waitForFunction(() => document.querySelectorAll(".marker").length === 1);
     assert.equal((await t.db("circles")).length, 1);
 
@@ -469,6 +556,7 @@ const groups = {
     const t = await setup(), { page } = t;
     const marks = async () => (await t.db("marks")).length;
     const saved = (n) => until(async () => (await marks()) === n, `${n} saved marks`);
+    await page.evaluate(() => { localStorage.draw = "both"; });
     const target = await t.findTarget();
 
     await page.click("[data-tool=pen]");
@@ -552,7 +640,7 @@ const groups = {
 };
 
 async function savedCopy(t) {
-  const [download] = await Promise.all([t.page.waitForEvent("download"), t.page.click("#export")]);
+  const [download] = await Promise.all([t.page.waitForEvent("download"), t.menu("#export")]);
   return download.path();
 }
 
