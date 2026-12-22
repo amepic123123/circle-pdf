@@ -208,13 +208,27 @@ class Answers(Base):
         self.assertEqual("".join(l.get("text", "") for l in lines), "".join(ANSWER))
         self.assertEqual((status, lines[-1]), (200, {"done": True}))
         body = fake.bodies[0]
-        self.assertEqual(set(body), {"model", "instructions", "input", "store", "stream"})
+        self.assertEqual(set(body), {"model", "instructions", "input", "store", "stream", "reasoning"})
         self.assertEqual((body["store"], body["stream"], body["model"]), (False, True, "vision-one"))
         self.assertTrue(body["instructions"].startswith(chatgpt.TUTOR))
         self.assertEqual(body["input"][0]["content"][1]["image_url"], PIXEL)
         self.assertIn("page 3", body["input"][0]["content"][0]["text"])
         self.assertLess(len(body["input"][0]["content"][0]["text"]), 12_200)
         self.assertEqual(body["input"][1:], [{"role": "assistant", "content": "first"}, {"role": "user", "content": "why?"}])
+
+    def test_thinking_speed(self):
+        self.ready()
+        self.explain()
+        self.assertEqual(fake.bodies[-1]["reasoning"], {"effort": "low"})  # fast is the default
+        self.assertEqual(self.api("POST", "/api/settings", {"speed": "thorough"})[1]["speed"], "thorough")
+        self.explain()
+        self.assertNotIn("reasoning", fake.bodies[-1])
+        self.assertEqual(self.api("POST", "/api/settings", {"speed": "max"})[0], 400)
+        self.api("POST", "/api/settings", {"speed": "fast"})
+        del fake.models[0]["supported_reasoning_levels"]  # never send a level the model doesn't list
+        self.api("GET", "/api/models")
+        self.explain()
+        self.assertNotIn("reasoning", fake.bodies[-1])
 
     def test_errors_are_clear_and_never_retried(self):
         self.assertEqual(self.explain()[1][0]["error"]["code"], "not_signed_in")

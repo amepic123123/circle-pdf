@@ -52,7 +52,7 @@ class State:
         self.key = browser_key(config)
         self.auth = chatgpt.Auth(JsonFile(Path(config) / "auth.json"))
         self.file = JsonFile(Path(config) / "settings.json")
-        self.settings = {"model": "", "limit": 50, "day": "", "count": 0, **self.file.load()}
+        self.settings = {"model": "", "speed": "fast", "limit": 50, "day": "", "count": 0, **self.file.load()}
         self.lock = threading.Lock()
         self.session = secrets.token_urlsafe(32)
         self.models, self.models_until = [], 0
@@ -93,7 +93,7 @@ class State:
 
     def status(self):
         s = self.settings
-        return {**self.auth.status(), "model": s["model"], "limit": s["limit"], "used": self.used_today()}
+        return {**self.auth.status(), "model": s["model"], "speed": s["speed"], "limit": s["limit"], "used": self.used_today()}
 
 
 def text(body, key, limit, default=None):
@@ -230,6 +230,10 @@ class Handler(SimpleHTTPRequestHandler):
             changes["model"] = text(body, "model", 200)
             if changes["model"] not in [m["slug"] for m in self.state.get_models()]:
                 raise ApiError("bad_model", "That model is not available. Pick another one.", 400)
+        if "speed" in body:
+            if body["speed"] not in ("fast", "thorough"):
+                raise ApiError("bad_request", "Choose Fast or Thorough.", 400)
+            changes["speed"] = body["speed"]
         if "limit" in body:
             if type(body["limit"]) is not int or not 1 <= body["limit"] <= 1000:
                 raise ApiError("bad_request", "The daily limit must be between 1 and 1000.", 400)
@@ -274,7 +278,9 @@ class Handler(SimpleHTTPRequestHandler):
             raise ApiError("bad_model", "Choose a ChatGPT model in Settings first.", 400)
         if not model["images"]:
             raise ApiError("no_images", f"{model['name']} can't read images. Pick another model in Settings.", 400)
-        request = chatgpt.build_request(model["slug"], lang, page, page_text, image, turns)
+        # Without an effort the model uses its own default, which can think for a long time before writing.
+        effort = "low" if self.state.settings["speed"] == "fast" and "low" in model["efforts"] else None
+        request = chatgpt.build_request(model["slug"], lang, page, page_text, image, turns, effort)
         token = self.state.auth.access_token()
 
         is_circle = not turns  # follow-ups on an existing circle are not counted

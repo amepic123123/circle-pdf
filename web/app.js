@@ -341,6 +341,7 @@ function showAccount(s) {
   const button = (label, onclick, kind = "") => el("button", { class: `button ${kind}`, onclick }, label);
   const box = $("#account");
   $("#limit").value = s.limit;
+  $("#speed").value = s.speed;
   $("#usedToday").textContent = `${s.used} of ${s.limit} circles used today. Follow-up questions don't count, but they do use your ChatGPT plan.`;
   $("#modelRow").hidden = true;
   $("#modelHint").textContent = "";
@@ -390,6 +391,15 @@ async function chooseModel() {
 }
 $("#model").onchange = chooseModel;
 $("#lang").onchange = (e) => { localStorage.lang = e.target.value; };
+$("#speed").onchange = async (e) => {
+  try {
+    await api.post("/api/settings", { speed: e.target.value });
+    refreshStatus();
+  } catch (error) {
+    toast(error.message);
+    e.target.value = status?.speed ?? "fast";
+  }
+};
 $("#limit").onchange = async (e) => {
   try {
     showAccount(await api.post("/api/settings", { limit: Number(e.target.value) }));

@@ -36,7 +36,8 @@ class FakeOpenAI(ThreadingHTTPServer):
         self.scope, self.claims, self.token_error, self.delay = FULL_SCOPE, {}, None, 0
         self.api_error, self.stream_end, self.piece_delay, self.stream_closed = None, "completed", 0, threading.Event()
         self.answer = ANSWER
-        self.models = [{"slug": "vision-one", "display_name": "Vision One", "visibility": "list", "input_modalities": ["text", "image"]},
+        self.models = [{"slug": "vision-one", "display_name": "Vision One", "visibility": "list", "input_modalities": ["text", "image"],
+                        "supported_reasoning_levels": [{"effort": "low"}, {"effort": "medium"}]},
                        {"slug": "text-only", "display_name": "Text Only", "visibility": "list", "input_modalities": ["text"]},
                        {"slug": "secret", "display_name": "Secret", "visibility": "hide"}]
 

@@ -62,6 +62,7 @@ If Circle says its server is not running, open Termux and run step 6 again. Noth
 ## Using it
 
 - **Circle** (top of the left strip): turn it on and draw a loop. Turn it off to read normally.
+- Answers too slow? In Settings, set **Thinking** to **Fast** (the default) or pick a lighter model. **Thorough** can help with hard diagrams.
 - Two fingers always scroll and zoom, even while a tool is on.
 - Tap a numbered marker to reopen an answer. This never contacts ChatGPT.
 - With no tool on, select text and tap **Highlight**.

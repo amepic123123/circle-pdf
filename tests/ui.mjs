@@ -437,6 +437,9 @@ const groups = {
     // settings: model that can't read images, limit, disconnect
     await page.click("#reader [data-open=settings]");
     await page.waitForSelector("#modelRow:not([hidden])");
+    assert.equal(await page.inputValue("#speed"), "fast");
+    await page.selectOption("#speed", "thorough");
+    await until(async () => (await page.evaluate(async () => (await import("./api.js")).get("/api/status"))).speed === "thorough");
     await t.shot("settings");
     assert.deepEqual(await page.locator("#model option").allTextContents(), ["Vision One", "Text Only (can't read images)"]);
     await page.selectOption("#model", "text-only");

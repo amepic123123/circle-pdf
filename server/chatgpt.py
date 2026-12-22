@@ -323,7 +323,9 @@ def list_models(token):
         raise api_failure(status, data)
     models = [{"slug": m["slug"], "name": m.get("display_name") or m["slug"],
                # OpenAI's own client treats a missing list as text and images.
-               "images": "image" in (m.get("input_modalities") or ["text", "image"])}
+               "images": "image" in (m.get("input_modalities") or ["text", "image"]),
+               "efforts": [e["effort"] for e in m.get("supported_reasoning_levels") or []
+                           if isinstance(e, dict) and e.get("effort")]}
               for m in data.get("models") or []
               if isinstance(m, dict) and m.get("slug") and m.get("visibility") == "list"]
     if not models:
@@ -351,7 +353,7 @@ def api_failure(status, data):
     return ApiError("failed", "ChatGPT could not finish this answer. Try again.", 502)
 
 
-def build_request(model, lang, page, page_text, image, turns):
+def build_request(model, lang, page, page_text, image, turns, effort=None):
     text = page_text.replace("</page_text>", "")
     content = [{"type": "input_text", "text":
                 f"I circled this part of page {page}. Explain it.\n\n"
@@ -363,6 +365,7 @@ def build_request(model, lang, page, page_text, image, turns):
         "input": [{"role": "user", "content": content}, *({"role": t["role"], "content": t["text"]} for t in turns)],
         "store": False,
         "stream": True,
+        **({"reasoning": {"effort": effort}} if effort else {}),
     }
 
 

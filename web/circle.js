@@ -166,7 +166,7 @@ function render() {
     const answer = el("div", { class: "answer" });
     renderAnswer(answer, turn.text);
     if (last && busy) answer.classList.add("writing");
-    if (last && busy && !turn.text) answer.append(el("p", { class: "quiet" }, "Reading what you circled…"));
+    if (last && busy && !turn.text) answer.append(el("p", { class: "quiet" }, "ChatGPT is thinking…"));
     if (turn.stopped) answer.append(el("p", { class: "quiet", dir: "ltr" }, "Stopped."));
     if (turn.error) answer.append(errorBox(turn.error));
     return answer;
