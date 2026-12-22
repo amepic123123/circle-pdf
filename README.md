@@ -54,7 +54,7 @@ Menu names can differ a little between MagicOS versions.
 1. **Settings > Battery > App launch** (or search Settings for "App launch"). Find **Termux**, turn off automatic management, and turn on all three switches: auto-launch, secondary launch, run in background.
 2. **Settings > Apps > Termux > Battery**: choose **Unrestricted** or **Don't optimise** if you see it.
 3. Open recent apps and lock the Termux card (pull it down or tap the lock).
-4. Allow Termux notifications. While Circle runs, the notification should say **wake lock held**. `start.sh` turns this on for you.
+4. Allow Termux notifications. While Circle runs, the notification should say **wake lock held** and its button should say **Release wakelock**. `start.sh` turns this on for you. If the button says **Acquire wakelock**, tap it.
 5. Still being closed? On Android 14 or newer, open Developer options and turn on **Disable child process restrictions**.
 
 If Circle says its server is not running, open Termux and run step 6 again. Nothing you saved is lost.

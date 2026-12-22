@@ -47,7 +47,8 @@ def link(port=PORT, config=CONFIG):
     return f"http://{HOST}:{port}/#key={browser_key(config)}"
 
 
-VERSION = "1.0.5"
+VERSION = "1.0.6"
+BUSY = 75  # exit code that start.sh checks
 
 
 class State:
@@ -374,9 +375,10 @@ def main():
         server = Server()
     except OSError:
         # No link here: if another app holds the port, opening the link would give it the key.
-        sys.exit(f"Port {PORT} is busy. If Circle is already running in another Termux session, keep using that one.\n"
+        print(f"Port {PORT} is busy. If Circle is already running in another Termux session, keep using that one.\n"
                  "If you just updated Circle, stop the old one with: pkill -f server/app.py   then start again.\n"
                  "If not, another app is using the port: don't open Circle in Chrome. Restart the tablet and try again.")
+        sys.exit(BUSY)
     print(f"Circle {VERSION} is running. If Chrome didn't open, open this private link in Chrome:\n\n{link()}\n\n"
           "Don't share the link. To stop Circle, press Ctrl+C here.", flush=True)
     if opener := shutil.which("termux-open-url"):
