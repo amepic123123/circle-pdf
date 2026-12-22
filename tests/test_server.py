@@ -9,6 +9,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from urllib.parse import parse_qsl, unquote, urlsplit
@@ -216,6 +217,17 @@ class Answers(Base):
         self.assertLess(len(body["input"][0]["content"][0]["text"]), 12_200)
         self.assertEqual(body["input"][1:], [{"role": "assistant", "content": "first"}, {"role": "user", "content": "why?"}])
 
+    def test_gives_up_when_chatgpt_never_starts_writing(self):
+        self.ready()
+        fake.stall = 4
+        with mock.patch.object(chatgpt, "FIRST_WORDS", 0.5, create=True):
+            began = time.time()
+            lines = self.explain()[1]
+        self.assertEqual(lines[0], {"text": ""})  # tells the page that ChatGPT accepted the request
+        self.assertEqual(lines[-1].get("error", {}).get("code"), "timeout")
+        self.assertLess(time.time() - began, 2)
+        self.assertEqual(self.api("GET", "/api/status")[1]["used"], 0)
+
     def test_thinking_speed(self):
         self.ready()
         self.explain()
@@ -259,7 +271,7 @@ class Answers(Base):
             chatgpt.API_URL = "http://127.0.0.1:1/v1"
             self.assertEqual(self.explain()[1][0]["error"]["code"], "offline")
             chatgpt.API_URL, chatgpt.STREAM_SILENCE, fake.piece_delay = real, 0.3, 1
-            self.assertEqual(self.explain()[1][0]["error"]["code"], "timeout")
+            self.assertEqual(self.explain()[1][-1]["error"]["code"], "timeout")
         finally:
             chatgpt.API_URL, chatgpt.STREAM_SILENCE = real, silence
 

@@ -417,7 +417,16 @@ const groups = {
     await page.waitForFunction(() => document.querySelector("#turns").lastElementChild.textContent.includes("word word"));
     await page.click("#stop");
     await page.waitForSelector("text=Stopped.");
-    await t.fake({ piece_delay: 0, answer: ["تمام، هاد الـ gate بفتح وبسكر."] });
+
+    // a long think shows that it is alive, and can be stopped
+    await t.fake({ stall: 6 });
+    await page.fill("#followUp", "Slow one");
+    await page.press("#followUp", "Enter");
+    await page.waitForFunction(() => /^ChatGPT is thinking… [2-4] s$/.test(document.querySelector("#waiting")?.textContent));
+    await t.shot("thinking");
+    await page.click("#stop");
+    await page.waitForFunction(() => !document.querySelector("#waiting"));
+    await t.fake({ stall: 0, piece_delay: 0, answer: ["تمام، هاد الـ gate بفتح وبسكر."] });
 
     // portrait bottom sheet, two circles, delete
     await page.setViewportSize({ width: 800, height: 1280 });

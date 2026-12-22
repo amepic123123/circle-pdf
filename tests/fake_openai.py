@@ -35,7 +35,7 @@ class FakeOpenAI(ThreadingHTTPServer):
         self.access, self.refreshes, self.revoked, self.bodies, self.authorizes = "access-0", 0, [], [], []
         self.scope, self.claims, self.token_error, self.delay = FULL_SCOPE, {}, None, 0
         self.api_error, self.stream_end, self.piece_delay, self.stream_closed = None, "completed", 0, threading.Event()
-        self.answer = ANSWER
+        self.answer, self.stall = ANSWER, 0
         self.models = [{"slug": "vision-one", "display_name": "Vision One", "visibility": "list", "input_modalities": ["text", "image"],
                         "supported_reasoning_levels": [{"effort": "low"}, {"effort": "medium"}]},
                        {"slug": "text-only", "display_name": "Text Only", "visibility": "list", "input_modalities": ["text"]},
@@ -132,6 +132,10 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.flush()
         try:
             send({"type": "response.created"})
+            for _ in range(s.stall * 10):  # busy but never writing
+                self.wfile.write(b": keepalive\n\n")
+                self.wfile.flush()
+                time.sleep(0.1)
             for piece in s.answer:
                 time.sleep(s.piece_delay)
                 send({"type": "response.output_text.delta", "delta": piece})

@@ -48,7 +48,7 @@ export async function explain(body, signal, onText) {
     buffer = lines.pop();
     for (const line of lines) {
       const event = JSON.parse(line);
-      if (event.text) onText(event.text);
+      if ("text" in event) onText(event.text); // the first one is empty: ChatGPT accepted the request
       if (event.error) throw event.error;
       if (event.done) return;
     }

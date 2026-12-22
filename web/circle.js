@@ -68,27 +68,34 @@ const dataUrl = (blob) => new Promise((resolve, reject) => {
   reader.readAsDataURL(blob);
 });
 
+const waitingText = ({ stage, since }) => `${stage}… ${Math.round((Date.now() - since) / 1000)} s`;
+
 /** Sends the crop, this page's text and the conversation so far. Called only by a tap, never by reopening. */
 async function ask(c, question, previous) {
   if (live.has(c.id)) return;
   if (question) c.turns.push({ role: "user", ...question });
   const history = c.turns.filter((t) => t.text).map(({ role, text }) => ({ role, text }));
   const reply = { role: "assistant", text: "" };
-  const controller = new AbortController();
+  const controller = Object.assign(new AbortController(), { stage: "Contacting ChatGPT", since: Date.now() });
   c.turns.push(reply);
   live.set(c.id, controller);
+  const clock = setInterval(() => {
+    if (open === c && $("#waiting")) $("#waiting").textContent = waitingText(controller);
+  }, 1000);
   if (open === c) render();
   try {
     await api.explain({
       image: await dataUrl(c.crop), page: c.page, pageText: c.pageText, lang: c.lang, turns: history,
     }, controller.signal, (piece) => {
+      controller.stage = "ChatGPT is thinking";
       reply.text += piece;
-      if (open === c) scheduleStream();
+      if (piece && open === c) scheduleStream();
     });
   } catch (error) {
     if (error.name === "AbortError") reply.stopped = true;
     else reply.error = error.code ? error : { code: "failed", message: "Something went wrong. Try again." };
   }
+  clearInterval(clock);
   if (!reply.text && previous) reply.text = previous.text; // a failed retry must not lose the saved answer
   live.delete(c.id);
   save(c);
@@ -166,7 +173,7 @@ function render() {
     const answer = el("div", { class: "answer" });
     renderAnswer(answer, turn.text);
     if (last && busy) answer.classList.add("writing");
-    if (last && busy && !turn.text) answer.append(el("p", { class: "quiet" }, "ChatGPT is thinking…"));
+    if (last && busy && !turn.text) answer.append(el("p", { class: "quiet", id: "waiting", dir: "ltr" }, waitingText(live.get(c.id))));
     if (turn.stopped) answer.append(el("p", { class: "quiet", dir: "ltr" }, "Stopped."));
     if (turn.error) answer.append(errorBox(turn.error));
     return answer;

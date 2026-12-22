@@ -36,6 +36,8 @@ LOGIN_TTL = 15 * 60
 REFRESH_EARLY = 5 * 60
 CLOCK_SKEW = 120
 STREAM_SILENCE = 120
+FIRST_WORDS = 120  # total wait for writing to begin, even while the server keeps the connection alive
+CONNECT = 8  # per address, so one dead IPv6 route doesn't hold everything up
 DEAD_REFRESH_CODES = {
     "invalid_grant", "invalid_refresh_token", "token_expired", "refresh_token_expired",
     "refresh_token_invalidated", "refresh_token_reused",
@@ -76,8 +78,9 @@ def not_signed_in(message="Connect ChatGPT in Settings to get explanations."):
 def _connect(url, timeout):
     u = urlsplit(url)
     cls = http.client.HTTPSConnection if u.scheme == "https" else http.client.HTTPConnection
-    conn = cls(u.hostname, u.port, timeout=timeout)
+    conn = cls(u.hostname, u.port, timeout=min(timeout, CONNECT))
     conn.connect()
+    conn.sock.settimeout(timeout)
     return conn, u.path + (f"?{u.query}" if u.query else "")
 
 
@@ -372,6 +375,8 @@ def build_request(model, lang, page, page_text, image, turns, effort=None):
 def stream_answer(token, body, on_socket):
     """Yield text pieces. Returns only after response.completed; raises ApiError otherwise.
 
+    The first piece is always "", sent when ChatGPT accepts the request, before it starts thinking.
+
     `on_socket` receives the live socket so another thread can shut it down to stop the answer.
     """
     try:
@@ -389,9 +394,15 @@ def stream_answer(token, body, on_socket):
                 except ValueError:
                     data = {}
                 raise api_failure(resp.status, data if isinstance(data, dict) else {})
+            yield ""
+            writing, give_up = False, time.monotonic() + FIRST_WORDS
             for event in _events(resp):
                 kind = event.get("type")
+                if not writing and time.monotonic() > give_up:
+                    raise ApiError("timeout", "ChatGPT was still thinking after 2 minutes, so Circle stopped waiting. "
+                                   "Pick a lighter model in Settings, then tap Retry.", 504)
                 if kind in ("response.output_text.delta", "response.refusal.delta"):
+                    writing = True
                     yield event.get("delta") or ""
                 elif kind == "response.completed":
                     return
@@ -414,6 +425,8 @@ def _events(resp):
         line = line.rstrip(b"\r\n")
         if line.startswith(b"data:"):
             data.append(line[5:].strip())
+        elif line.startswith(b":"):
+            yield {}  # a keep-alive, passed on so the caller can check the time
         elif not line and data:
             try:
                 event = json.loads(b"\n".join(data))
