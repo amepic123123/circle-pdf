@@ -4,6 +4,7 @@ import * as db from "./db.js";
 import * as circle from "./circle.js";
 import * as ink from "./ink.js";
 import * as reader from "./reader.js";
+import "./extras.js";
 import { $, canvasBlob, el, icon, toast } from "./ui.js";
 
 const { viewer, bus } = reader;

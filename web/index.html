@@ -34,6 +34,10 @@
   <symbol id="i-redo" viewBox="0 0 24 24"><path d="M16 5l4 4-4 4M20 9H10a5 5 0 0 0 0 10h4"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
   <symbol id="i-more" viewBox="0 0 24 24"><path d="M12 5.5v.01M12 12v.01M12 18.5v.01" stroke-width="3.2"/></symbol>
+  <symbol id="i-cards" viewBox="0 0 24 24"><path d="M4 8.5h12V20H4zM8 8.5V4h12v11.5h-4"/></symbol>
+  <symbol id="i-timer" viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="7"/><path d="M12 9.5v4l2.5 2M9.5 3h5"/></symbol>
+  <symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
+  <symbol id="i-listen" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5zM15.5 9a4.5 4.5 0 0 1 0 6M18 6a8.5 8.5 0 0 1 0 12"/></symbol>
   <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19.5V5M6 11l6-6 6 6"/></symbol>
   <symbol id="i-up" viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></symbol>
   <symbol id="i-down" viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></symbol>
@@ -58,6 +62,7 @@
     <button class="tool" id="toggleSide" data-icon="side" aria-label="Pages and contents" title="Pages and contents" aria-expanded="false"></button>
     <h1 id="docName" dir="auto"></h1>
     <form id="pageForm"><input id="pageInput" inputmode="numeric" autocomplete="off" aria-label="Page number"><span id="pageCount"></span></form>
+    <button class="tool" id="timer" aria-label="Stop the timer" title="Stop the timer" hidden></button>
     <button class="tool" id="fit" data-icon="fit" aria-label="Fit width" title="Fit width"></button>
     <button class="tool" id="search" data-icon="search" aria-label="Search" title="Search" aria-expanded="false"></button>
     <button class="tool" id="bookmark" data-icon="bookmark" aria-label="Bookmark this page" title="Bookmark this page" aria-pressed="false"></button>
@@ -65,6 +70,10 @@
     <button class="tool" id="moreButton" popovertarget="more" data-icon="more" aria-label="More" title="More"></button>
   </header>
   <div id="more" class="menu" popover>
+    <button id="openCards" data-icon="cards" popovertarget="more" popovertargetaction="hide">Flashcards</button>
+    <button id="startTimer" data-icon="timer" popovertarget="more" popovertargetaction="hide">Focus timer, 25 min</button>
+    <button id="fullScreen" data-icon="full" popovertarget="more" popovertargetaction="hide">Full screen</button>
+    <hr>
     <button id="zoomIn" data-icon="plus">Zoom in</button>
     <button id="zoomOut" data-icon="minus">Zoom out</button>
     <button id="rotate" data-icon="rotate">Rotate pages</button>
@@ -112,6 +121,7 @@
       <header>
         <button id="cropToggle" aria-label="Show what you circled" title="Show what you circled" aria-expanded="false"><img id="cropThumb" alt=""></button>
         <h2 id="panelTitle"></h2>
+        <button class="tool" id="listen" data-icon="listen" aria-label="Read aloud" title="Read aloud" aria-pressed="false"></button>
         <button class="tool" id="panelMoreButton" popovertarget="panelMore" data-icon="more" aria-label="More" title="More"></button>
         <button class="tool" id="closePanel" data-icon="close" aria-label="Close explanation" title="Close explanation"></button>
       </header>
@@ -162,6 +172,12 @@
   <h2 id="welcomeTitle">You're using your ChatGPT plan</h2>
   <p>Explanations in Circle use the ChatGPT plan you just connected. You can see and limit that usage in <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">ChatGPT settings</a>.</p>
   <button class="button primary" data-close>Got it</button>
+</dialog>
+
+<dialog id="cards" aria-labelledby="cardsTitle">
+  <header><h2 id="cardsTitle">Flashcards</h2><span id="cardCount" class="quiet"></span><button class="tool" data-close data-icon="close" aria-label="Close flashcards"></button></header>
+  <div id="card"></div>
+  <div id="cardButtons" class="buttons"></div>
 </dialog>
 
 <dialog id="noteDialog" aria-labelledby="noteTitle">

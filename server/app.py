@@ -47,7 +47,7 @@ def link(port=PORT, config=CONFIG):
     return f"http://{HOST}:{port}/#key={browser_key(config)}"
 
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 BUSY = 75  # exit code that start.sh checks
 
 

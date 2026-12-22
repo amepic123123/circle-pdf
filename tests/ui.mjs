@@ -1,5 +1,5 @@
 // Browser tests. Needs playwright-core and Chromium (development only, not for the tablet):
-//   NODE_PATH=... node tests/ui.mjs [reader|crop|touch|answers|ink]
+//   NODE_PATH=... node tests/ui.mjs [reader|crop|touch|answers|ink|extras]
 import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -637,6 +637,104 @@ const groups = {
     for (const n of [1, 2]) { await t.goTo(n); await page.waitForTimeout(400); await t.shot(`exported-${n}`); }
     return t;
   },
+};
+
+groups.extras = async () => {
+  const t = await setup(), { page } = t;
+  const shows = (text) => page.waitForSelector(`#cards >> text=${text}`);
+
+  // flashcards: empty, then two circles
+  await t.menu("#openCards");
+  await shows("No cards yet");
+  await page.click("#cards [data-close]");
+  await t.connect();
+  await t.rendered(1);
+  for (const margin of [12, 30]) {
+    await page.click("[data-tool=circle]");
+    await t.loop(await t.findTarget(), margin, "pen");
+    await page.waitForSelector("#retry:visible");
+    await page.click("[data-tool=circle]");
+    if (margin === 12) await page.click("#closePanel");
+    await page.waitForTimeout(400);
+  }
+  const { requests } = await t.fake();
+  await t.menu("#openCards");
+  await shows("2 left");
+  assert.equal(await page.locator("#card .answer").count(), 0, "the answer starts hidden");
+  await page.click("text=Show answer");
+  await shows("الفكرة الرئيسية");
+  await t.shot("flashcard");
+  await page.click("#cards >> text=Again"); // goes to the back of the pile
+  await shows("2 left");
+  for (const left of ["1 left", "All done for now"]) {
+    await page.click("text=Show answer");
+    await page.click("text=I knew it");
+    await shows(left);
+  }
+  const days = (c) => Math.round((c.due - new Date().setHours(0, 0, 0, 0)) / 864e5);
+  await until(async () => (await t.db("circles")).every((c) => days(c) === 1 && c.step === 1), "cards due tomorrow");
+  await page.click("text=Practise all again");
+  await page.click("text=Show answer");
+  await page.click("text=I knew it");
+  await shows("1 left");
+  await page.click("#cards [data-close]");
+  await t.menu("#openCards");
+  await shows("All done for now"); // extra practice moved nothing
+  assert((await t.db("circles")).every((c) => days(c) === 1));
+  await page.evaluate(async () => { for (const c of (await import("./circle.js")).list()) c.due = Date.now() - 1; });
+  await page.click("#cards [data-close]");
+  await t.menu("#openCards");
+  await page.click("text=Show answer");
+  await page.click("text=I knew it");
+  await until(async () => (await t.db("circles")).some((c) => days(c) === 3 && c.step === 2), "second time waits 3 days");
+  await page.click("#cards [data-close]");
+  assert.equal((await t.fake()).requests, requests, "flashcards never contact ChatGPT");
+
+  // read aloud, with a pretend voice
+  const pretend = (list) => page.evaluate((list) => {
+    window.said = [];
+    speechSynthesis.getVoices = () => list;
+    speechSynthesis.speak = (u) => said.push(u);
+    window.SpeechSynthesisUtterance = function (text) { this.text = text; };
+  }, list);
+  await pretend([{ lang: "ar-XA", localService: false }, { lang: "en-US", localService: true }]);
+  await page.click("#listen");
+  await page.waitForSelector("text=has no Arabic voice"); // an online voice would send the answer away
+  await pretend([{ lang: "ar_XA", localService: true }]);
+  await page.click("#listen");
+  await page.waitForFunction(() => said.length === 4 && said[0].lang === "ar_XA");
+  assert(!(await page.evaluate(() => said.map((u) => u.text).join(""))).includes("*"));
+  assert.equal(await page.getAttribute("#listen", "aria-pressed"), "true");
+  await page.evaluate(() => said.at(-1).onend());
+  assert.equal(await page.getAttribute("#listen", "aria-pressed"), "false");
+  await page.click("#listen");
+  await page.waitForFunction(() => said.length === 8);
+  await page.click("#closePanel");
+  assert.equal(await page.getAttribute("#listen", "aria-pressed"), "false", "closing the panel stops the voice");
+
+  // focus timer: starts, survives a reload, rolls into a break, can be stopped
+  await t.menu("#startTimer");
+  await page.waitForFunction(() => /^2[45]:\d\d$/.test(document.querySelector("#timer").textContent));
+  await page.click("#moreButton");
+  await page.waitForTimeout(200);
+  await t.shot("menu");
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => { localStorage.timer = JSON.stringify({ phase: "focus", end: Date.now() + 3000 }); });
+  await page.reload();
+  await t.ready();
+  await page.waitForSelector("text=Take a 5-minute break");
+  await page.waitForFunction(() => /^Break [45]:\d\d$/.test(document.querySelector("#timer").textContent));
+  await page.click("#timer");
+  assert(await page.isHidden("#timer"));
+  assert.equal(await page.evaluate(() => localStorage.timer), undefined);
+
+  if (await page.evaluate(() => document.fullscreenEnabled)) {
+    await t.menu("#fullScreen");
+    await page.waitForFunction(() => document.fullscreenElement);
+    await t.menu("#fullScreen");
+    await page.waitForFunction(() => !document.fullscreenElement);
+  } else console.log("  full screen is not available in this browser, not tested");
+  return t;
 };
 
 async function savedCopy(t) {

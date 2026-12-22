@@ -69,6 +69,11 @@ If Circle says its server is not running, open Termux and run step 6 again. Noth
 - The small picture at the top of an answer shows what you circled. The three dots next to it have bigger text, smaller text and delete.
 - Zoom buttons, rotate, dark mode and export are under the three dots at the top right.
 - Answers too slow? In Settings, set **Thinking** to **Fast** (the default) or pick a lighter model. **Thorough** can help with hard diagrams.
+- **Flashcards** (three dots, top right): every answered circle in the open PDF becomes a card. Tap **I knew it** and it comes back after 1, 3, 7, 14, then 30 days. Tap **Again** to repeat it now.
+- **Read aloud** (speaker button on an answer) uses a voice stored on the tablet. If Arabic is missing, search the tablet's Settings for "text-to-speech" and install it.
+- **Focus timer** (three dots): 25 minutes of study, then a 5-minute break. The screen stays on. Tap the countdown to stop it.
+- **Full screen** (three dots) hides the address bar.
+- None of these four use your ChatGPT plan.
 - Two fingers always scroll and zoom, even while a tool is on.
 - Tap a numbered marker to reopen an answer. This never contacts ChatGPT.
 - With no tool on, select text and tap **Highlight**.

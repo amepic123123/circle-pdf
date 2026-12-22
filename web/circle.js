@@ -4,6 +4,7 @@ import * as db from "./db.js";
 import { pageText, renderCrop } from "./crop.js";
 import { drawPage, pathOf, place } from "./ink.js";
 import { $, dirOf, el, renderAnswer, toast } from "./ui.js";
+import { hush, speak } from "./speech.js";
 import { container, refit, viewer } from "./reader.js";
 
 const ACTIONS = {
@@ -36,7 +37,7 @@ export async function loadCircles(docId) {
 }
 
 const deleted = new WeakSet();
-const save = (c) => { if (!deleted.has(c)) db.put("circles", c).catch(() => {}); }; // failures are shown by save-failed
+export const save = (c) => { if (!deleted.has(c)) db.put("circles", c).catch(() => {}); }; // failures are shown by save-failed
 
 // ---------------------------------------------------------------- making a circle
 
@@ -73,6 +74,7 @@ const waitingText = ({ stage, since }) => `${stage}… ${Math.round((Date.now() 
 /** Sends the crop, this page's text and the conversation so far. Called only by a tap, never by reopening. */
 async function ask(c, question, previous) {
   if (live.has(c.id)) return;
+  hush();
   if (question) c.turns.push({ role: "user", ...question });
   const history = c.turns.filter((t) => t.text).map(({ role, text }) => ({ role, text }));
   const reply = { role: "assistant", text: "" };
@@ -124,6 +126,7 @@ function remove(c) {
 let cropUrl = "";
 
 export function show(c) {
+  hush();
   const before = open;
   open = c;
   URL.revokeObjectURL(cropUrl);
@@ -160,6 +163,7 @@ function reveal(c) {
 }
 
 export function close() {
+  hush();
   const c = open;
   open = null;
   $("#panel").hidden = true;
@@ -194,6 +198,7 @@ function render() {
   $("#send").hidden = busy;
   const answered = c.turns.some((t) => t.role === "assistant" && t.text);
   $("#actions").hidden = busy;
+  $("#listen").disabled = busy || !answered;
   for (const button of $("#actions").children) button.hidden = button.id !== "retry" && (!answered || button.dataset.lang === c.lang);
 }
 
@@ -230,6 +235,10 @@ for (const [label, text, lang] of Object.values(ACTIONS)) {
   }, label));
 }
 $("#actions").append(el("button", { class: "chip", id: "retry", onclick: () => retry(open) }, "Retry"));
+$("#listen").onclick = (e) => {
+  if (e.currentTarget.getAttribute("aria-pressed") === "true") hush();
+  else speak(open.turns.findLast((t) => t.role === "assistant" && t.text).text);
+};
 $("#deleteCircle").onclick = () => remove(open);
 $("#closePanel").onclick = close;
 $("#stop").onclick = () => live.get(open.id)?.abort();
