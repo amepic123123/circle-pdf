@@ -104,6 +104,7 @@ If Circle says its server is not running, open Termux and run step 6 again. Noth
 | This ChatGPT account can't share its plan | OpenAI doesn't allow it for this account, workspace or region |
 | Contacting ChatGPT… stays for more than 30 s | The tablet can't reach OpenAI. Check Wi-Fi, or try mobile data or turning a VPN off or on |
 | ChatGPT is thinking… stays for a long time | Tap Stop, pick a lighter model in Settings, then tap Retry |
+| Answers never arrive | Run `bash ~/circle/check.sh` in a second Termux session. It shows which step is stuck |
 | You reached a usage limit | Tap **Manage usage**. Circle may have its own weekly limit there |
 | cannot find or open circle.zip | The download may be named `circle (1).zip`. Rename it in Files |
 

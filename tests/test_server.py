@@ -18,6 +18,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fake_openai import ANSWER, FakeOpenAI, chatgpt  # noqa: E402
 import app  # noqa: E402
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
+import check  # noqa: E402
+
 PIXEL = "data:image/jpeg;base64,/9j/4AAQ"
 fake = FakeOpenAI()
 fake.patch()
@@ -227,6 +230,30 @@ class Answers(Base):
         self.assertEqual(lines[-1].get("error", {}).get("code"), "timeout")
         self.assertLess(time.time() - began, 2)
         self.assertEqual(self.api("GET", "/api/status")[1]["used"], 0)
+
+    def run_check(self):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            check.main(self.config, self.server.server_port)
+        self.assertNotIn("access-", out.getvalue())
+        self.assertNotIn("refresh-", out.getvalue())
+        return out.getvalue()
+
+    def test_check_tool(self):
+        self.assertIn("needs renewing", self.run_check())
+        self.ready()
+        out = self.run_check()
+        self.assertIn("1. Circle server: this version", out)
+        self.assertIn("2. IPv4: ok", out)
+        self.assertEqual(out.count("first words arrived"), 2)
+        self.assertEqual(fake.refreshes, 0)
+        with mock.patch.object(app.Handler, "server_version", "SimpleHTTP/0.6"):
+            self.assertIn("OLD VERSION", self.run_check())
+        fake.stall = 2
+        with mock.patch.object(check, "LIMIT", 0.2):
+            self.assertEqual(self.run_check().count("STUCK"), 2)
+        fake.stall, fake.api_error = 0, ({"error": {"code": "subscription_sharing_usage_limit_exceeded"}}, 429)
+        self.assertIn("reply 429", self.run_check())
 
     def test_thinking_speed(self):
         self.ready()

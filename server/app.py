@@ -47,6 +47,9 @@ def link(port=PORT, config=CONFIG):
     return f"http://{HOST}:{port}/#key={browser_key(config)}"
 
 
+VERSION = "1.0.5"
+
+
 class State:
     def __init__(self, config=CONFIG):
         self.key = browser_key(config)
@@ -105,6 +108,7 @@ def text(body, key, limit, default=None):
 
 class Handler(SimpleHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    server_version = f"Circle/{VERSION}"
     timeout = 60
     extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".js": "text/javascript", ".mjs": "text/javascript",
                       ".wasm": "application/wasm", ".css": "text/css", ".svg": "image/svg+xml", ".html": "text/html; charset=utf-8"}
@@ -371,8 +375,9 @@ def main():
     except OSError:
         # No link here: if another app holds the port, opening the link would give it the key.
         sys.exit(f"Port {PORT} is busy. If Circle is already running in another Termux session, keep using that one.\n"
+                 "If you just updated Circle, stop the old one with: pkill -f server/app.py   then start again.\n"
                  "If not, another app is using the port: don't open Circle in Chrome. Restart the tablet and try again.")
-    print(f"Circle is running. If Chrome didn't open, open this private link in Chrome:\n\n{link()}\n\n"
+    print(f"Circle {VERSION} is running. If Chrome didn't open, open this private link in Chrome:\n\n{link()}\n\n"
           "Don't share the link. To stop Circle, press Ctrl+C here.", flush=True)
     if opener := shutil.which("termux-open-url"):
         subprocess.Popen([opener, link()])
