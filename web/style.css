@@ -172,6 +172,13 @@ dialog h2 { font-size: 1.25rem; }
 dialog > h2 + * { margin-top: 12px; }
 #settings section { padding-top: 16px; margin-top: 12px; border-top: 1px solid var(--line); display: grid; gap: 12px; }
 #settings h3 { font-size: 1.05rem; }
+#loginForm { display: grid; gap: 14px; margin-top: 12px; }
+#loginTitle { outline: none; }
+#loginForm label { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+#showPassword { width: 22px; min-height: 22px; }
+#devices { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+#devices li { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+#devices small { display: block; }
 #settings label { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 #settings select { max-width: 65%; }
 #limit { width: 110px; }

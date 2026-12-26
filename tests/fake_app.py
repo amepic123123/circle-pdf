@@ -16,14 +16,12 @@ fake.patch()
 with tempfile.TemporaryDirectory() as config:
     server = app.Server(0, config + "/circle")
     threading.Thread(target=server.serve_forever, args=(0.02,), daemon=True).start()
-    print(json.dumps({"url": app.link(server.server_port, config + "/circle")}), flush=True)
+    print(json.dumps({"url": server.link()}), flush=True)
     for line in sys.stdin:
         for key, value in json.loads(line).items():
             if key == "expire":
                 auth = server.state.auth
                 auth._save({**auth.data, "expires_at": time.time() - 1})
-            elif key == "new_session":  # what a page sees after the server restarts
-                server.state.session = "restarted"
             elif key != "report":
                 setattr(fake, key, tuple(value) if isinstance(value, list) and key == "api_error" else value)
         print(json.dumps({"requests": len(fake.bodies), "refreshes": fake.refreshes,

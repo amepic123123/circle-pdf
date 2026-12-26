@@ -4,6 +4,7 @@ import * as db from "./db.js";
 import * as circle from "./circle.js";
 import * as ink from "./ink.js";
 import * as reader from "./reader.js";
+import * as cloud from "./sync.js";
 import "./extras.js";
 import { $, canvasBlob, el, icon, toast } from "./ui.js";
 
@@ -46,7 +47,7 @@ async function showFiles() {
 }
 
 async function removeFile(d) {
-  if (!confirm(`Remove “${d.name}” from Circle?\n\nIts notes, highlights and saved answers will be deleted. The original PDF on your tablet is not touched.`)) return;
+  if (!confirm(`Remove “${d.name}” from Circle?\n\nIts notes, highlights and saved answers will be deleted on all your devices. The original PDF is not touched.`)) return;
   await db.removeDoc(d.id);
   showFiles();
 }
@@ -62,6 +63,8 @@ async function openFile(file) {
     await db.addDoc({ id, name: file.name.replace(/\.pdf$/i, ""), opened: Date.now(), bookmarks: [], view: null },
       new Blob([bytes], { type: "application/pdf" }));
     navigator.storage?.persist?.(); // asks Chrome not to clear notes when space runs low
+  } else if (!(await db.get("files", id))) {
+    await db.addFile(id, new Blob([bytes], { type: "application/pdf" })); // known from another device
   }
   location.hash = `read=${id}`;
 }
@@ -82,8 +85,20 @@ $("#fileInput").onchange = async (e) => {
 async function openDoc(id) {
   if (doc?.id === id) return;
   await closeDoc();
-  const [record, file] = await Promise.all([db.get("docs", id), db.get("files", id)]);
-  if (!record || !file) return leave("That file is no longer in Circle. Open it again.");
+  const record = await db.get("docs", id);
+  if (!record) return leave("That file is no longer in Circle. Open it again.");
+  let file = await db.get("files", id);
+  if (!file) {
+    toast("Getting the PDF from the server…", 600000);
+    try {
+      file = { blob: await api.download(id) };
+      db.cacheFile(id, file.blob).catch(() => {});
+    } catch (error) {
+      return location.hash === `#read=${id}` ? leave(error.message) : undefined;
+    }
+    toast("", 0);
+  }
+  if (location.hash !== `#read=${id}` || doc) return; // the student went elsewhere while it loaded
   doc = record;
   $("#library").hidden = true;
   $("#reader").hidden = false;
@@ -153,10 +168,7 @@ addEventListener("visibilitychange", () => { if (document.hidden) saveView.now()
 // ---------------------------------------------------------------- navigation. The Android back button closes the file.
 
 async function route() {
-  if (location.hash.startsWith("#key=")) {
-    api.pair();
-    refreshStatus().catch(() => {});
-  }
+  if (location.hash.startsWith("#setup=") || !localStorage.token) return askLogin();
   const hash = location.hash.slice(1);
   if (hash.startsWith("connected") || hash.startsWith("sign-in-error=")) {
     history.replaceState(null, "", sessionStorage.back || "#");
@@ -175,6 +187,108 @@ async function route() {
   await showFiles();
 }
 addEventListener("hashchange", route);
+
+// ---------------------------------------------------------------- login and sync
+
+let setupKey = "";
+
+function askLogin() {
+  if (location.hash.startsWith("#setup=")) {
+    setupKey = location.hash.slice(7);
+    history.replaceState(null, "", "#");
+  }
+  $("#loginTitle").textContent = setupKey ? "Choose a password for Circle" : "Log in to Circle";
+  $("#loginHint").textContent = setupKey ? "At least 10 characters. You'll use it on all your devices." : "Use the password you chose when you set up Circle.";
+  $("#loginPassword").autocomplete = setupKey ? "new-password" : "current-password";
+  $("#loginButton").textContent = setupKey ? "Save password" : "Log in";
+  if ($("#login").open) return;
+  $("#login").showModal();
+  // Android may not open its keyboard for a box that was selected before the tap.
+  if (matchMedia("(pointer: fine)").matches) $("#loginPassword").focus();
+}
+// Also a way around tablets whose special keyboard for passwords doesn't open.
+$("#showPassword").onchange = (e) => { $("#loginPassword").type = e.target.checked ? "text" : "password"; };
+$("#login").onclose = () => { if (!localStorage.token) askLogin(); }; // Escape doesn't skip it
+addEventListener("logged-out", askLogin);
+
+$("#loginForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const password = $("#loginPassword").value;
+  $("#loginButton").disabled = true;
+  $("#loginProblem").hidden = true;
+  try {
+    const { token } = await (setupKey ? api.post("/api/setup", { key: setupKey, password }) : api.post("/api/login", { password }));
+    localStorage.token = token;
+    setupKey = "";
+    $("#loginForm").reset();
+    $("#loginPassword").type = "password";
+    $("#login").close();
+    start();
+  } catch (error) {
+    if (error.code === "setup_done") { setupKey = ""; askLogin(); }
+    $("#loginProblem").textContent = error.message;
+    $("#loginProblem").hidden = false;
+  }
+  $("#loginButton").disabled = false;
+};
+
+addEventListener("received", async ({ detail: changed }) => {
+  if (!doc) return $("#library").hidden || showFiles();
+  if (!changed.has(doc.id)) return;
+  const open = doc, saved = await db.get("docs", open.id);
+  if (doc !== open) return;
+  if (!saved) {
+    doc.view = null; // so closing it doesn't save it again
+    return leave("This file was removed on another device.");
+  }
+  doc.bookmarks = saved.bookmarks;
+  showPage();
+  showBookmarks();
+  // shortcut: an open file doesn't redraw by itself, worth changing if two devices are often used at once
+  toast("This file changed on another device. Go back and open it again to see the changes.", 9000);
+});
+addEventListener("too-large", async ({ detail: id }) => toast(`“${(await db.get("docs", id))?.name}” is over 100 MB, too large to send through Cloudflare. `
+  + "Its notes still sync. Open the same PDF on your other device to see them there.", 12000));
+
+async function showSync() {
+  const waiting = (await db.all("outbox")).length;
+  $("#syncState").textContent = cloud.problem ? `${waiting ? `${waiting} changes are only on this device so far. ` : ""}${cloud.problem}`
+    : waiting ? "Saving to the server…" : "Everything is saved on the server.";
+}
+addEventListener("synced", () => { if ($("#settings").open) showSync(); });
+
+async function showDevices() {
+  showSync();
+  try {
+    const { devices } = await api.get("/api/devices");
+    $("#devices").replaceChildren(...devices.map((d) => el("li", {},
+      el("span", {}, d.this ? `${d.name} (this device)` : d.name, el("small", { class: "quiet" }, ` last used ${new Date(d.seen * 1000).toLocaleString()}`)),
+      el("button", { class: "button", onclick: () => logOut(d) }, "Log out"))));
+  } catch {
+    $("#devices").replaceChildren();
+  }
+}
+
+async function logOut(device) {
+  try {
+    if (device.this) {
+      saveView.now();
+      await cloud.sync(); // may be one that started before the last change
+      await cloud.sync();
+      const waiting = (await db.all("outbox")).length;
+      if (!confirm(waiting ? `${waiting} changes are not on the server yet and will be LOST. Log out anyway?`
+        : "Log out? Circle's files are removed from this browser. They stay on the server.")) return;
+    }
+    await api.post("/api/devices/remove", { id: device.id });
+    if (!device.this) return showDevices();
+    doc = null; // so nothing is saved again
+    delete localStorage.token;
+    await db.wipe();
+    location.replace("/");
+  } catch (error) {
+    toast(error.message);
+  }
+}
 
 // ---------------------------------------------------------------- top bar
 
@@ -305,6 +419,7 @@ async function openSettings() {
   if (!$("#settings").open) $("#settings").showModal();
   $("#lang").value = localStorage.lang || "ar";
   $("#draw").value = localStorage.draw || "both";
+  showDevices();
   try {
     showAccount(await refreshStatus());
   } catch (error) {
@@ -333,7 +448,7 @@ async function disconnect() {
   try {
     const result = await api.post("/api/auth/disconnect");
     showAccount(result);
-    toast(result.revoked ? "ChatGPT is disconnected." : "Disconnected on this tablet, but OpenAI didn't confirm it. You can also remove Circle in ChatGPT settings.", 8000);
+    toast(result.revoked ? "ChatGPT is disconnected." : "Disconnected here, but OpenAI didn't confirm it. You can also remove Circle in ChatGPT settings.", 8000);
   } catch (error) {
     toast(error.message);
   }
@@ -416,5 +531,10 @@ $("#limit").onchange = async (e) => {
 // ---------------------------------------------------------------- start
 
 ink.setHooks({ onCircle: circle.addCircle, decorate: circle.decorate });
-refreshStatus().catch(() => { $("#counter").textContent = ""; });
-route();
+function start() {
+  route();
+  if (!localStorage.token) return;
+  refreshStatus().catch(() => { $("#counter").textContent = ""; });
+  cloud.sync();
+}
+start();

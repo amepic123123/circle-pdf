@@ -1,40 +1,26 @@
-// Talks to Circle's own server on this device. Tokens never come through here.
-let session = "";
+// Talks to Circle's own server. ChatGPT tokens never come through here.
 
-/** The link from Termux carries a key that lets this browser, and no other app, use the server. */
-export function pair() {
-  if (!location.hash.startsWith("#key=")) return;
-  localStorage.browserKey = location.hash.slice(5);
-  session = "";
-  history.replaceState(null, "", "#");
-}
-pair();
-
-async function send(path, options, retry = true) {
+async function send(path, options = {}) {
   let response;
   try {
-    if (!session) {
-      const opened = await fetch("/api/session", { headers: { "X-Circle-Key": localStorage.browserKey || "" } });
-      const reply = await opened.json();
-      if (!opened.ok) throw reply.error;
-      session = reply.token;
-    }
-    response = await fetch(path, { ...options, headers: { "X-Circle-Token": session } });
+    response = await fetch(path, { ...options, headers: { "X-Circle-Token": localStorage.token || "" } });
   } catch (error) {
-    if (error.name === "AbortError" || error.code === "not_paired") throw error;
-    throw { code: "server_off", message: "Circle's server is not running. Open Termux and run: bash ~/circle/start.sh" };
+    if (error.name === "AbortError") throw error;
+    throw { code: "server_off", message: "Can't reach Circle's server. Check your internet, and that Circle is running (bash start.sh or share.sh)." };
   }
   if (response.ok) return response;
   const { error } = await response.json().catch(() => ({ error: { code: "failed", message: "Something went wrong. Try again." } }));
-  if (error.code === "bad_session" && retry) {
-    session = ""; // the server restarted, so nothing was sent to ChatGPT yet
-    return send(path, options, false);
+  if (error.code === "not_logged_in") {
+    delete localStorage.token;
+    dispatchEvent(new Event("logged-out"));
   }
   throw error;
 }
 
-export const get = async (path) => (await send(path, {})).json();
+export const get = async (path) => (await send(path)).json();
 export const post = async (path, body = {}) => (await send(path, { method: "POST", body: JSON.stringify(body) })).json();
+export const download = async (id) => new Blob([await (await send(`/api/files/${id}`)).arrayBuffer()], { type: "application/pdf" });
+export const upload = (id, blob) => send(`/api/files/${id}`, { method: "PUT", body: blob });
 
 /** Streams an answer. Throws {code, message}, or an AbortError after Stop. */
 export async function explain(body, signal, onText) {

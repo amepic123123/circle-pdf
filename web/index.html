@@ -166,6 +166,23 @@
     <label>Circles per day <input id="limit" type="number" min="1" max="1000" inputmode="numeric"></label>
     <p id="usedToday" class="quiet"></p>
   </section>
+  <section>
+    <h3>Your devices</h3>
+    <p id="syncState" class="quiet"></p>
+    <ul id="devices"></ul>
+  </section>
+</dialog>
+
+<dialog id="login" aria-labelledby="loginTitle">
+  <h2 id="loginTitle" tabindex="-1" autofocus></h2>
+  <form id="loginForm">
+    <p id="loginHint" class="quiet"></p>
+    <input type="text" name="username" autocomplete="username" value="circle" hidden>
+    <input id="loginPassword" type="password" required maxlength="200" aria-labelledby="loginTitle" aria-describedby="loginHint">
+    <label><input type="checkbox" id="showPassword"> Show password</label>
+    <p id="loginProblem" class="problem" role="alert" hidden></p>
+    <button class="button primary" id="loginButton"></button>
+  </form>
 </dialog>
 
 <dialog id="welcome" aria-labelledby="welcomeTitle">

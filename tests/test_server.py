@@ -1,4 +1,5 @@
 """Run:  python3 -m unittest discover tests"""
+import hashlib
 import http.client
 import io
 import json
@@ -39,6 +40,7 @@ class Base(unittest.TestCase):
         self.port = self.server.server_port
         self.origin = f"http://127.0.0.1:{self.port}"
         self.auth = self.server.state.auth
+        self.token = self.server.state.db.add_device("Test")
 
     def tearDown(self):
         self.server.shutdown()
@@ -49,10 +51,12 @@ class Base(unittest.TestCase):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
         conn.request(method, path, None if body is None else json.dumps(body), headers or {})
         resp = conn.getresponse()
-        return resp, resp.read()
+        body = resp.read()
+        conn.close()
+        return resp, body
 
     def headers(self, **extra):
-        return {"Origin": self.origin, "X-Circle-Token": self.server.state.session, **extra}
+        return {"Origin": self.origin, "X-Circle-Token": self.token, **extra}
 
     def api(self, method, path, body=None):
         resp, raw = self.raw(method, path, body, self.headers())
@@ -64,6 +68,7 @@ class Base(unittest.TestCase):
         conn = http.client.HTTPConnection(u.netloc)
         conn.request("GET", f"{u.path}?{u.query}")
         back = urlsplit(conn.getresponse().getheader("Location"))
+        conn.close()
         resp, _ = self.raw("GET", f"{back.path}?{back.query}")
         return unquote(resp.getheader("Location"))
 
@@ -215,6 +220,7 @@ class Answers(Base):
         self.assertEqual(set(body), {"model", "instructions", "input", "store", "stream", "reasoning"})
         self.assertEqual((body["store"], body["stream"], body["model"]), (False, True, "vision-one"))
         self.assertTrue(body["instructions"].startswith(chatgpt.TUTOR))
+        self.assertNotIn("circled", json.dumps(body))  # the picture has no circle on it, and the model would look for one
         self.assertEqual(body["input"][0]["content"][1]["image_url"], PIXEL)
         self.assertIn("page 3", body["input"][0]["content"][0]["text"])
         self.assertLess(len(body["input"][0]["content"][0]["text"]), 12_200)
@@ -338,27 +344,38 @@ class Answers(Base):
 
 class Protection(Base):
     def test_other_websites_are_blocked(self):
-        token = self.server.state.session
+        token = self.token
         ok = self.headers()
         bad = [{**ok, "Origin": "https://evil.example"}, {**ok, "Origin": "null"}, {**ok, "Host": "evil.example"},
-               {**ok, "Host": f"localhost:{self.port}"}, {"X-Circle-Token": token}, {"Origin": self.origin},
-               {**ok, "X-Circle-Token": "wrong"}, {**ok, "Sec-Fetch-Site": "cross-site"}]
+               {**ok, "Host": f"localhost:{self.port}"}, {"X-Circle-Token": token},
+               {**ok, "Sec-Fetch-Site": "cross-site"}]
         for headers in bad:
             self.assertEqual(self.raw("POST", "/api/auth/start", {}, headers)[0].status, 403, headers)
-        self.assertEqual(self.raw("GET", "/api/status")[0].status, 403)
-        self.assertEqual(self.raw("GET", "/api/session")[0].status, 403)
+        self.assertEqual(self.raw("PUT", "/api/files/" + "0" * 64, {}, {"X-Circle-Token": token})[0].status, 403)
+        self.assertEqual(self.raw("GET", "/api/status", headers={**ok, "Sec-Fetch-Site": "same-site"})[0].status, 403)
         self.assertEqual(self.raw("GET", "/", headers={"Host": "evil.example"})[0].status, 403)
-        self.assertEqual(self.raw("GET", "/api/session", headers={"X-Circle-Key": self.server.state.key})[0].status, 200)
 
-    def test_other_apps_on_the_tablet_get_no_session(self):
-        for headers in ({}, {"X-Circle": "1"}, {"X-Circle-Key": ""}, {"X-Circle-Key": "guess"}):
-            resp, raw = self.raw("GET", "/api/session", headers=headers)
-            self.assertEqual((resp.status, json.loads(raw)["error"]["code"]), (403, "not_paired"))
-        key = self.server.state.key
-        for path in ("/", "/api.js", "/api/status", "/api/session"):
-            self.assertNotIn(key.encode(), self.raw("GET", path)[1])
-        self.assertEqual(stat.S_IMODE((self.config / "browser.json").stat().st_mode), 0o600)
-        self.assertEqual(app.browser_key(self.config), key)  # the same after a restart
+    def test_a_shared_address_works_and_still_needs_a_login(self):
+        public = "https://circle.example"
+        shared = {"Host": "circle.example", "Origin": public}
+        self.assertEqual(self.raw("GET", "/", headers=shared)[0].status, 403)  # off unless asked for
+        self.server.origins.append(public)
+        self.assertEqual(self.raw("GET", "/", headers=shared)[0].status, 200)
+        self.assertEqual(self.raw("GET", "/api/status", headers=shared)[0].status, 401)
+        self.assertEqual(self.raw("POST", "/api/settings", {}, self.headers(**shared))[0].status, 200)
+        self.assertEqual(self.raw("POST", "/api/settings", {}, self.headers(**{**shared, "Origin": "https://evil.example"}))[0].status, 403)
+        resp, raw = self.raw("POST", "/api/auth/start", {}, self.headers(**shared))
+        self.assertEqual(json.loads(raw)["error"]["code"], "local_only")
+
+    def test_everything_needs_a_login(self):
+        file = "/api/files/" + "0" * 64
+        for token in ("", "wrong"):
+            headers = {"Origin": self.origin, "X-Circle-Token": token}
+            for method, path in (("GET", "/api/status"), ("GET", "/api/models"), ("GET", "/api/devices"), ("GET", "/api/sync?since=0"),
+                                 ("GET", "/api/files"), ("GET", file), ("PUT", file), ("POST", "/api/sync"), ("POST", "/api/explain"),
+                                 ("POST", "/api/settings"), ("POST", "/api/devices/remove"), ("POST", "/api/auth/start"),
+                                 ("POST", "/api/auth/disconnect")):
+                self.assertEqual(self.raw(method, path, {}, headers)[0].status, 401, path)
 
     def test_localhost_moves_to_the_real_address(self):
         resp, _ = self.raw("GET", "/", headers={"Host": f"localhost:{self.port}"})
@@ -390,6 +407,122 @@ class Protection(Base):
         for secret in ("access-0", "refresh-0", "eyJ"):
             self.assertNotIn(secret, seen)
         self.assertEqual(out.getvalue(), "")
+
+
+class Login(Base):
+    PASSWORD = "correct horse"
+
+    def post(self, path, **body):
+        resp, raw = self.raw("POST", path, body, {"Origin": self.origin, "User-Agent": "Mozilla (Linux; Android 15)"})
+        return resp.status, json.loads(raw)
+
+    def choose(self):
+        return self.post("/api/setup", key=self.server.state.setup, password=self.PASSWORD)[1]["token"]
+
+    def test_only_the_terminal_link_can_choose_the_password_and_only_once(self):
+        key = self.server.state.setup
+        self.assertIn(key, self.server.link())
+        for guess in ("", "guess"):
+            self.assertEqual(self.post("/api/setup", key=guess, password=self.PASSWORD)[0], 403)
+        self.assertEqual(self.post("/api/login", password="")[1]["error"]["code"], "no_password")
+        self.assertEqual(self.post("/api/setup", key=key, password="short")[0], 400)
+        self.token = self.choose()
+        self.assertEqual(self.api("GET", "/api/status")[0], 200)
+        for again in (key, ""):
+            self.assertEqual(self.post("/api/setup", key=again, password="another password")[0], 403)
+        self.assertNotIn("setup", self.server.link())
+
+    def test_login_survives_a_restart_and_secrets_are_not_stored(self):
+        self.token = self.choose()
+        self.server.shutdown()
+        self.server.server_close()
+        token = self.token
+        self.boot()
+        self.assertEqual(self.raw("GET", "/api/status", headers={"X-Circle-Token": token})[0].status, 200)
+        self.assertEqual(self.post("/api/login", password=self.PASSWORD)[0], 200)
+        self.assertEqual(self.post("/api/login", password="wrong")[1]["error"]["code"], "wrong_password")
+        for file in self.config.glob("circle.db*"):
+            self.assertEqual(stat.S_IMODE(file.stat().st_mode), 0o600)
+            for secret in (self.PASSWORD, token):
+                self.assertNotIn(secret.encode(), file.read_bytes())
+
+    def test_guessing_is_stopped_without_locking_out_the_computer(self):
+        self.choose()
+        state = self.server.state
+        with mock.patch.object(state.db, "password_is", lambda p: p == self.PASSWORD):
+            for code in ["wrong_password"] * app.WRONG_PASSWORDS + ["too_many"]:
+                with self.assertRaises(chatgpt.ApiError) as caught:
+                    state.check_password("guess", True)
+                self.assertEqual(caught.exception.code, code)
+            with self.assertRaises(chatgpt.ApiError):
+                state.check_password(self.PASSWORD, True)
+            state.check_password(self.PASSWORD, False)
+
+    def test_devices_can_be_logged_out_and_the_password_reset(self):
+        tablet = self.choose()
+        _, reply = self.api("GET", "/api/devices")
+        self.assertEqual([(d["name"], d["this"]) for d in reply["devices"]], [("Android", False), ("Test", True)])
+        self.api("POST", "/api/devices/remove", {"id": reply["devices"][0]["id"]})
+        self.assertEqual(self.raw("GET", "/api/status", headers={"X-Circle-Token": tablet})[0].status, 401)
+        self.assertEqual(self.api("GET", "/api/status")[0], 200)
+        self.server.state.reset_password()
+        self.assertEqual(self.api("GET", "/api/status")[0], 401)
+        self.choose()
+
+
+class Library(Base):
+    def push(self, *changes):
+        return self.api("POST", "/api/sync", {"changes": [{"store": s, "id": i, "value": v} for s, i, v in changes]})
+
+    def pull(self, since=0):
+        return self.api("GET", f"/api/sync?since={since}")[1]
+
+    def test_changes_are_numbered_and_deletions_remembered(self):
+        self.assertEqual(self.push(("marks", "a", {"id": "a", "note": "ملاحظة"}), ("marks", "b", {"id": "b"}))[1], {"before": 0, "seq": 2})
+        self.push(("marks", "a", None))
+        self.push(("marks", "b", {"id": "b", "new": 1}))
+        self.assertEqual([(i["id"], i["value"]) for i in self.pull()["items"]], [("a", None), ("b", {"id": "b", "new": 1})])
+        reply = self.pull(3)
+        self.assertEqual(([i["id"] for i in reply["items"]], reply["seq"], reply["last"]), (["b"], 4, 4))
+        self.assertEqual(self.pull(4)["items"], [])
+
+    def test_a_large_library_comes_in_parts(self):
+        self.server.state.db.save([("circles", str(n), {"id": str(n), "crop": "x" * 1_500_000}) for n in range(7)])
+        seen, seq, parts = [], 0, 0
+        while True:
+            reply = self.pull(seq)
+            seen += [i["id"] for i in reply["items"]]
+            seq, parts = reply["seq"], parts + 1
+            if seq >= reply["last"]:
+                break
+        self.assertEqual((seen, parts), ([str(n) for n in range(7)], 3))
+
+    def test_bad_changes_are_refused_whole(self):
+        good = ("marks", "a", {"id": "a"})
+        for bad in (("files", "a", {"id": "a"}), ("docs", "../x", None), ("marks", "a", {"id": "b"}), ("marks", "a", [])):
+            self.assertEqual(self.push(good, bad)[0], 400, bad)
+        self.assertEqual(self.api("GET", "/api/sync?since=x")[0], 400)
+        self.assertEqual(self.pull()["items"], [])
+
+    def test_pdfs(self):
+        data = b"%PDF-1.7 " + bytes(3_000_000)
+        name = hashlib.sha256(data).hexdigest()
+
+        def send(method, path, body=None):
+            conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+            conn.request(method, path, body, self.headers())
+            resp = conn.getresponse()
+            result = resp.status, resp.read()
+            conn.close()
+            return result
+        self.assertEqual(send("PUT", "/api/files/" + "0" * 64, data)[0], 400)  # damaged on the way
+        self.assertEqual(self.api("GET", "/api/files")[1], {"files": []})
+        self.assertEqual(send("GET", f"/api/files/{name}")[0], 404)
+        self.assertEqual(send("PUT", f"/api/files/{name}", data)[0], 200)
+        self.assertEqual(self.api("GET", "/api/files")[1], {"files": [name]})
+        self.assertEqual(send("GET", f"/api/files/{name}"), (200, data))
+        self.push(("docs", name, None))
+        self.assertEqual(list(self.server.state.db.files.iterdir()), [])
 
 
 if __name__ == "__main__":

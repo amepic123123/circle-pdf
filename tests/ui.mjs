@@ -1,5 +1,5 @@
 // Browser tests. Needs playwright-core and Chromium (development only, not for the tablet):
-//   NODE_PATH=... node tests/ui.mjs [reader|crop|touch|answers|ink|extras]
+//   NODE_PATH=... node tests/ui.mjs [reader|crop|touch|answers|ink|extras|sync]
 import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -38,6 +38,7 @@ async function makePdf(pages = 14) {
   return Buffer.from(await pdf.save());
 }
 
+const PASSWORD = "correct horse";
 let current;
 async function setup({ width = 1280, height = 800, open = true } = {}) {
   const server = spawn("python3", ["-W", "ignore", root + "tests/fake_app.py"], { stdio: ["pipe", "pipe", "inherit"] });
@@ -56,6 +57,9 @@ async function setup({ width = 1280, height = 800, open = true } = {}) {
   page.on("console", (m) => { if (m.type() === "error" && !/status of 4\d\d|status of 50/.test(m.text())) problems.push(m.text()); });
   page.on("dialog", (d) => d.accept());
   await page.goto(url);
+  await page.fill("#loginPassword", PASSWORD);
+  await page.click("#loginButton");
+  await page.waitForSelector("#login", { state: "hidden" });
   const cdp = await context.newCDPSession(page);
   const t = {
     page, url, fake, cdp, problems, context,
@@ -118,8 +122,8 @@ function boxOf(t, base64, density = 1, mime = "image/png") {
 }
 
 /** Waits until an async check becomes true. */
-async function until(check, what) {
-  for (const end = Date.now() + 5000; Date.now() < end; await new Promise((r) => setTimeout(r, 40))) if (await check()) return;
+async function until(check, what, ms = 5000) {
+  for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 40))) if (await check()) return;
   throw new Error(`timed out waiting for ${what}`);
 }
 
@@ -387,21 +391,6 @@ const groups = {
       await page.mouse.up();
     };
 
-    // the key leaves the address bar; without it reading works but the server refuses
-    assert(!page.url().includes("key="));
-    const key = await page.evaluate(() => { const k = localStorage.browserKey; delete localStorage.browserKey; return k; });
-    await page.reload();
-    await t.ready();
-    await t.rendered(1);
-    await page.click("[data-open=settings]:visible");
-    await page.waitForSelector("#account >> text=isn't linked to Circle yet");
-    await page.click("#settings [data-close]");
-    await page.evaluate((k) => { location.hash = "key=" + k; }, key);
-    await page.waitForSelector("#files .file");
-    await page.click("#files .file");
-    await t.ready();
-    await t.rendered(1);
-
     // works without ChatGPT: the crop is kept and the message says what to do
     await circleIt();
     await page.waitForSelector("text=Connect ChatGPT in Settings");
@@ -475,8 +464,8 @@ const groups = {
     assert.equal((await t.fake()).requests, 3);
     assert(Math.abs(await panelLeft() - 598) < 4, "size kept after a reload");
 
-    // a restarted server and an expired token recover quietly; a failed retry keeps the saved answer
-    await t.fake({ expire: 1, new_session: 1 });
+    // an expired token recovers quietly; a failed retry keeps the saved answer
+    await t.fake({ expire: 1 });
     await page.click("#retry");
     await idle();
     assert.equal((await t.fake()).refreshes, 1);
@@ -734,6 +723,109 @@ groups.extras = async () => {
     await t.menu("#fullScreen");
     await page.waitForFunction(() => !document.fullscreenElement);
   } else console.log("  full screen is not available in this browser, not tested");
+  return t;
+};
+
+groups.sync = async () => {
+  const t = await setup(), { page } = t;
+  const home = new URL("/", t.url).href;
+  const now = (p) => p.evaluate(async () => { const { sync } = await import("./sync.js"); await sync(); await sync(); });
+  const count = (p, store) => p.evaluate(async (s) => (await (await import("./db.js")).all(s)).length, store);
+
+  // the setup link leaves the address bar
+  assert(!page.url().includes("setup="));
+  await page.click("[data-tool=pen]");
+  await t.loop(await t.findTarget(), 20, "pen");
+  await page.click("[data-tool=circle]");
+  await t.loop(await t.findTarget(), 14, "pen");
+  await page.waitForSelector("text=Connect ChatGPT in Settings");
+  await t.goTo(9);
+  await page.click("#bookmark");
+  await page.waitForTimeout(900); // the page position is saved a moment later
+  await until(async () => !(await count(page, "outbox")), "everything to be sent by itself", 15000);
+
+  // a second device: nothing without the password, everything with it
+  const other = await t.context.browser().newContext({ viewport: { width: 1000, height: 800 }, hasTouch: true, isMobile: true });
+  const two = await other.newPage();
+  two.setDefaultTimeout(5000);
+  two.on("pageerror", (e) => t.problems.push(String(e)));
+  two.on("dialog", (d) => d.accept());
+  await two.goto(home);
+  await two.keyboard.press("Escape");
+  await two.keyboard.press("Escape");
+  await two.waitForSelector("#login[open]");
+  assert.notEqual(await two.evaluate(() => document.activeElement.id), "loginPassword", "a tap must be what selects the box");
+  await two.tap("#loginPassword");
+  assert.equal(await two.evaluate(() => document.activeElement.id), "loginPassword");
+  await two.tap("#showPassword");
+  assert.equal(await two.getAttribute("#loginPassword", "type"), "text");
+  await two.fill("#loginPassword", "not the password");
+  await two.click("#loginButton");
+  await two.waitForSelector("text=That password is wrong.");
+  if (SHOTS) await two.screenshot({ path: `${SHOTS}/login.png` });
+  await two.fill("#loginPassword", PASSWORD);
+  await two.click("#loginButton");
+  await two.waitForSelector("#files .file img");
+  if (SHOTS) await two.screenshot({ path: `${SHOTS}/second-device.png` });
+  await two.click("#files .file");
+  await two.waitForSelector(".page[data-page-number='9'] canvas"); // the PDF came from the server, at the same page
+  await two.waitForSelector("#bookmark[aria-pressed=true]");
+  assert.deepEqual([await count(two, "marks"), await count(two, "circles")], [1, 1]);
+  assert(await two.evaluate(async () => (await (await import("./db.js")).all("circles"))[0].crop instanceof Blob));
+
+  // changes made while the server can't be reached wait, survive a reload, and both sides' bookmarks are kept
+  await two.fill("#pageInput", "5");
+  await two.press("#pageInput", "Enter");
+  await two.waitForFunction(() => document.querySelector("#bookmark").getAttribute("aria-pressed") === "false");
+  await two.route("**/api/**", (r) => r.abort());
+  await two.click("#bookmark");
+  await two.waitForTimeout(300);
+  await now(two);
+  assert(await count(two, "outbox") > 0);
+  await two.reload();
+  await t.goTo(7);
+  await page.click("#bookmark");
+  await now(page);
+  await two.unroute("**/api/**");
+  await now(two);
+  await now(page);
+  const marks = (p) => p.evaluate(async () => (await (await import("./db.js")).all("docs"))[0].bookmarks);
+  assert.deepEqual([await marks(page), await marks(two)], [[5, 7, 9], [5, 7, 9]]);
+  await page.waitForSelector("text=changed on another device");
+
+  // removing the file on one device removes it on the other, even while it is open there
+  await two.goto(home);
+  await two.click("#files [title=Remove]");
+  await two.waitForSelector("#recent", { state: "hidden" });
+  await now(two);
+  await now(page);
+  await page.waitForSelector("#recent", { state: "hidden" });
+  await now(page);
+  await now(two);
+  for (const p of [page, two]) for (const store of ["docs", "files", "marks", "circles", "outbox"]) assert.equal(await count(p, store), 0, store);
+
+  // notes from before there were logins are sent on the first sync
+  await page.evaluate(async () => {
+    const db = await import("./db.js");
+    await db.put("marks", { id: "old", doc: "x", page: 1, at: 1 });
+    await db.settle(await db.all("outbox"));
+    await db.setMeta({ db: "", seq: 0 });
+  });
+  await now(page);
+  await now(two);
+  assert.equal(await count(two, "marks"), 1);
+
+  // logging a device out from another one, then logging out here
+  await page.click("[data-open=settings]:visible");
+  await page.waitForSelector("text=Everything is saved on the server.");
+  await t.shot("devices");
+  await page.locator("#devices li", { hasNotText: "this device" }).getByText("Log out").click();
+  await page.waitForFunction(() => document.querySelectorAll("#devices li").length === 1);
+  await now(two);
+  await two.waitForSelector("#login[open]");
+  await page.click("#devices >> text=Log out");
+  await page.waitForSelector("#login[open]");
+  assert.equal(await count(page, "marks"), 0, "logging out clears this browser");
   return t;
 };
 

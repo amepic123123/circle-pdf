@@ -7,6 +7,6 @@ if command -v termux-wake-lock >/dev/null; then
   trap termux-wake-unlock EXIT
 fi
 
-python3 server/app.py
+python3 server/app.py "$@"
 # Another Circle is already running and still needs the wake lock, so leave it on.
 [ $? -eq 75 ] && trap - EXIT
